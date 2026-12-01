@@ -1,0 +1,166 @@
+package app.heartbeat.core
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.max
+import kotlin.math.min
+
+/** One logged day. [fixedLater] is true when a missed day was marked done afterwards. */
+data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false)
+
+/** How a single day is drawn. */
+enum class DayKind {
+    /** Logged: a spike pointing out of the ring. */
+    BEAT,
+
+    /** A past day with no log: a short flat ice-blue arc. */
+    SKIPPED,
+
+    /** Today, not logged yet: a dotted gap with a blinking dot. */
+    PENDING,
+}
+
+/** Long-streak stage of a single beat, by its position in its streak. */
+enum class Tier {
+    /** Positions 1..7: the beat grows taller each day. */
+    BUILDING,
+
+    /** Positions 8..29: full height. */
+    FULL,
+
+    /** Positions 30..99: brighter, glowing. */
+    GLOW,
+
+    /** Position 100+: a second, smaller echo spike. */
+    ECHO,
+}
+
+data class Day(
+    val date: LocalDate,
+    val kind: DayKind,
+    /** 1-based position of this beat inside its streak; 0 for skipped / pending days. */
+    val streakPosition: Int,
+    /** Spike height as a fraction of full height (0 for skipped / pending days). */
+    val height: Float,
+    val tier: Tier?,
+    val fixedLater: Boolean,
+    /** Non-null on the 7th, 30th and every 100th beat of a streak. */
+    val milestone: Int?,
+)
+
+object Heartbeat {
+    /** Days shown on the Orbit ring. */
+    const val RING_DAYS = 30
+
+    /** Beat height grows over the first 7 beats of a streak, then caps at full height. */
+    fun beatHeight(streakPosition: Int): Float {
+        if (streakPosition <= 0) return 0f
+        return min(1f, 0.35f + 0.093f * (min(streakPosition, 8) - 1))
+    }
+
+    fun tier(streakPosition: Int): Tier? = when {
+        streakPosition <= 0 -> null
+        streakPosition <= 7 -> Tier.BUILDING
+        streakPosition < 30 -> Tier.FULL
+        streakPosition < 100 -> Tier.GLOW
+        else -> Tier.ECHO
+    }
+
+    fun milestone(streakPosition: Int): Int? = when {
+        streakPosition == 7 || streakPosition == 30 -> streakPosition
+        streakPosition >= 100 && streakPosition % 100 == 0 -> streakPosition
+        else -> null
+    }
+
+    /**
+     * Every day of the journey from [start] to [today] inclusive, oldest first.
+     * Logs outside that range are ignored. If [today] is before [start] the list is empty.
+     */
+    fun days(start: LocalDate, logs: Collection<BeatLog>, today: LocalDate): List<Day> {
+        if (today.isBefore(start)) return emptyList()
+        val byDate = logs.associateBy { it.date }
+        val out = ArrayList<Day>()
+        var pos = 0
+        var d = start
+        while (!d.isAfter(today)) {
+            val log = byDate[d]
+            if (log != null) {
+                pos++
+                out += Day(d, DayKind.BEAT, pos, beatHeight(pos), tier(pos), log.fixedLater, milestone(pos))
+            } else {
+                // A pending today does not break the running streak; a skipped past day does.
+                val kind = if (d == today) DayKind.PENDING else DayKind.SKIPPED
+                if (kind == DayKind.SKIPPED) pos = 0
+                out += Day(d, kind, 0, 0f, null, false, null)
+            }
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    /** The most recent [size] days (fewer early in the journey), oldest first. */
+    fun ring(days: List<Day>, size: Int = RING_DAYS): List<Day> = days.takeLast(size)
+
+    /** A missed past day can be marked done: any skipped day from [start] up to yesterday. */
+    fun canFix(date: LocalDate, start: LocalDate, today: LocalDate, logged: Set<LocalDate>): Boolean =
+        !date.isBefore(start) && date.isBefore(today) && date !in logged
+}
+
+data class WeekdayStat(val done: Int, val total: Int) {
+    val rate: Float get() = if (total == 0) 0f else done.toFloat() / total
+}
+
+data class Stats(
+    /** Total beats in the whole journey (the big number on Orbit). */
+    val totalBeats: Int,
+    /** Running streak. A pending today does not break it. */
+    val currentStreak: Int,
+    val bestStreak: Int,
+    /** done / counted days. Today counts only once it is logged. 0..1 */
+    val hitRate: Float,
+    val countedDays: Int,
+    val byWeekday: Map<DayOfWeek, WeekdayStat>,
+    /** 1-based day number of today in the journey ("Day 18 of 365"). */
+    val dayNumber: Int,
+    val journeyLength: Int,
+    val daysLeft: Int,
+    val todayLogged: Boolean,
+)
+
+object StatsCalculator {
+    const val JOURNEY_DAYS = 365
+
+    fun compute(days: List<Day>, journeyLength: Int = JOURNEY_DAYS): Stats {
+        val beats = days.count { it.kind == DayKind.BEAT }
+        val counted = days.count { it.kind != DayKind.PENDING }
+        var best = 0
+        var run = 0
+        for (d in days) {
+            when (d.kind) {
+                DayKind.BEAT -> { run++; best = max(best, run) }
+                DayKind.SKIPPED -> run = 0
+                DayKind.PENDING -> Unit
+            }
+        }
+        val byWeekday = DayOfWeek.values().associateWith { dow ->
+            val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING }
+            WeekdayStat(ofDay.count { it.kind == DayKind.BEAT }, ofDay.size)
+        }
+        val dayNumber = days.size
+        return Stats(
+            totalBeats = beats,
+            currentStreak = run,
+            bestStreak = best,
+            hitRate = if (counted == 0) 0f else beats.toFloat() / counted,
+            countedDays = counted,
+            byWeekday = byWeekday,
+            dayNumber = dayNumber,
+            journeyLength = journeyLength,
+            daysLeft = max(0, journeyLength - dayNumber),
+            todayLogged = days.lastOrNull()?.kind == DayKind.BEAT,
+        )
+    }
+
+    fun daysBetween(a: LocalDate, b: LocalDate): Long = ChronoUnit.DAYS.between(a, b)
+}

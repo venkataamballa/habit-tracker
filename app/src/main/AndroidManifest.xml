@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Permissions (reminder / widget developers add theirs here). -->
+
     <application
+        android:name=".HeartbeatApp"
         android:allowBackup="true"
         android:label="@string/app_name"
         android:theme="@style/Theme.Heartbeat">
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -12,5 +17,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Reminder receivers go here. -->
+
+        <!-- Widget receiver goes here. -->
+
     </application>
 </manifest>
