@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today: Relay Orbit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+@keyframes roMarch{to{stroke-dashoffset:-20}}
+@keyframes roBlink{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes roLub{0%,36%,100%{box-shadow:0 6px 20px rgba(255,181,71,.14)}8%{box-shadow:0 6px 34px rgba(255,181,71,.5)}16%{box-shadow:0 6px 20px rgba(255,181,71,.14)}25%{box-shadow:0 6px 28px rgba(255,181,71,.34)}}
+@keyframes roPress{0%{transform:scale(1)}30%{transform:scale(.95)}65%{transform:scale(1.015)}100%{transform:scale(1)}}
+@keyframes roCw{from{stroke-dashoffset:.2}to{stroke-dashoffset:-1}}
+@keyframes roCe{from{stroke-dashoffset:0;opacity:1}to{stroke-dashoffset:-1;opacity:1}}
+@keyframes roDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes roHeart{0%{transform:scale(1)}44%{transform:scale(.968)}58%{transform:scale(1.04)}78%{transform:scale(.994)}100%{transform:scale(1)}}
+@keyframes roLand{0%,30%{transform:scaleY(2.3)}60%{transform:scaleY(.8)}82%{transform:scaleY(1.08)}100%{transform:scaleY(1)}}
+@keyframes roFlash{0%{opacity:0}14%{opacity:.95}100%{opacity:0}}
+@keyframes roWarm{0%{transform:scale(.15);opacity:0}28%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:.3}}
+@keyframes roGive{0%{transform:scale(1);opacity:0}18%{opacity:1}80%{opacity:.9}100%{transform:scale(.26);opacity:0}}
+@keyframes roBloom{0%{transform:scale(.3);opacity:0}22%{opacity:1}100%{transform:scale(1.5);opacity:0}}
+@keyframes roRoll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes roKick{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes roPatrol{0%{stroke-dashoffset:.03}100%{stroke-dashoffset:-.97}}
+@keyframes roBeat{0%,40%,100%{transform:scale(1);opacity:.55}8%{transform:scale(2.1);opacity:0}9%{transform:scale(1);opacity:.55}24%{transform:scale(1.7);opacity:0}25%{transform:scale(1);opacity:.55}}
+.ro-march{animation:roMarch 1.6s linear infinite}
+.ro-blink{animation:roBlink 1.3s ease-in-out infinite}
+.ro-lub{animation:roLub 2s ease-in-out infinite}
+.ro-press{animation:roPress .45s cubic-bezier(.3,.7,.3,1) both}
+.ro-cw{stroke-dasharray:.2 2;stroke-dashoffset:.2;animation:roCw .34s cubic-bezier(.5,0,.9,.7) both}
+.ro-ce{stroke-dasharray:.02 2;stroke-dashoffset:0;opacity:0;animation:roCe 1.66s cubic-bezier(.5,.05,.25,1) .34s forwards}
+.ro-eo{stroke-dasharray:1;stroke-dashoffset:1;animation:roDraw 1.66s cubic-bezier(.5,.05,.25,1) .34s both}
+.ro-heart{animation:roHeart 1.3s cubic-bezier(.35,0,.3,1) 1.42s both}
+.ro-td{stroke-dasharray:1;stroke-dashoffset:1;animation:roDraw .3s cubic-bezier(.2,.7,.2,1) 2s both, roLand 1s cubic-bezier(.3,.6,.3,1) 2s both}
+.ro-flash{opacity:0;animation:roFlash .75s ease-out 2.02s both}
+.ro-warm{animation:roWarm 1.5s cubic-bezier(.2,.7,.2,1) 2.06s both}
+.ro-give{opacity:0;animation:roGive .56s cubic-bezier(.6,0,.85,.5) 2.3s both}
+.ro-give2{opacity:0;animation:roGive .56s cubic-bezier(.6,0,.85,.5) 2.4s both}
+.ro-bloom{opacity:0;animation:roBloom 1.1s ease-out 2.82s both}
+.ro-roll{animation:roRoll .75s cubic-bezier(.2,.9,.2,1) 2.86s both}
+.ro-kick{animation:roKick .55s cubic-bezier(.2,.8,.3,1) 2.84s both}
+.ro-patrol{stroke-dasharray:.03 .97;stroke-dashoffset:.03;animation:roPatrol 7s linear .6s infinite}
+.ro-beat{animation:roBeat 2s ease-out infinite}
+@media (prefers-reduced-motion: reduce){
+.ro-march,.ro-blink,.ro-lub,.ro-press,.ro-kick,.ro-heart,.ro-beat{animation:none}
+.ro-eo,.ro-td{animation:none;stroke-dashoffset:0}
+.ro-roll{animation:none;transform:translateY(-50%)}
+.ro-warm{animation:none;opacity:.3}
+.ro-cw,.ro-ce,.ro-patrol,.ro-flash,.ro-give,.ro-give2,.ro-bloom{animation:none;opacity:0}
+}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0f1218; font-family: Inter, system-ui, sans-serif; color: #f4f1e8; position: relative; overflow: hidden">
+
+  <div style="position: absolute; left: 24px; right: 24px; top: 44px; display: flex; justify-content: space-between; align-items: baseline">
+    <span style="font-size: 16px; font-weight: 600">Read 20 pages</span>
+    <span style="font-size: 13px; color: #a3a9b8">Day 18 of 365</span>
+  </div>
+
+  <sc-if value="{{run}}" hint-placeholder-val="{{ false }}">
+    <div class="ro-warm" style="position: absolute; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,210,122,0.42), rgba(255,181,71,0.16) 50%, rgba(255,181,71,0)); {{warmPos}}"></div>
+    <div class="ro-bloom" style="position: absolute; left: 85px; top: 268px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,231,179,0.5), rgba(255,181,71,0.26) 55%, rgba(255,181,71,0))"></div>
+  </sc-if>
+
+  <svg viewBox="0 0 390 844" width="390" height="844" role="img" aria-label="Heartbeat ring for the last 18 days, read clockwise from the bottom. Outward spikes are done days, short blue arcs are skipped days, and the gap at the end is today." style="position: absolute; left: 0; top: 0; display: block; pointer-events: none">
+    <sc-if value="{{idle}}" hint-placeholder-val="{{ true }}">
+      <path class="ro-march" d="{{stem}}" fill="none" stroke="#3a4254" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"></path>
+    </sc-if>
+    <sc-if value="{{run}}" hint-placeholder-val="{{ false }}">
+      <path d="{{stem}}" fill="none" stroke-width="2" stroke-linecap="round" style="transition: stroke 1s; stroke: {{stemColor}}"></path>
+      <path class="ro-cw" pathLength="1" d="{{stem}}" fill="none" stroke="#fff4dc" stroke-width="3.4" stroke-linecap="round" style="filter: drop-shadow(0 0 6px #ffd27a)"></path>
+    </sc-if>
+    <g class="{{heartClass}}" style="transform-origin: 195px 404px">
+      <path d="{{hist}}" fill="none" stroke="#8a5a1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></path>
+      <sc-if value="{{run}}" hint-placeholder-val="{{ false }}">
+        <path class="ro-eo" pathLength="1" d="{{hist}}" fill="none" stroke="#ffb547" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"></path>
+      </sc-if>
+      <path d="{{erase}}" fill="none" stroke="#0f1218" stroke-width="7"></path>
+      <path d="{{miss}}" fill="none" stroke="#8db4e8" stroke-width="2.8" stroke-linecap="round"></path>
+      <sc-if value="{{idle}}" hint-placeholder-val="{{ true }}">
+        <path d="{{slot}}" fill="none" stroke="#3a4254" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"></path>
+      </sc-if>
+      <sc-if value="{{run}}" hint-placeholder-val="{{ false }}">
+        <g transform="{{todayRot}}">
+          <path class="ro-td" pathLength="1" d="{{todayLocal}}" fill="none" stroke="#fff4dc" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" style="filter: drop-shadow(0 0 6px rgba(255,210,122,0.9)); {{todayOrigin}}"></path>
+        </g>
+        <path class="ro-ce" pathLength="1" d="{{hist}}" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round" style="filter: drop-shadow(0 0 6px #ffd27a)"></path>
+        <path class="ro-flash" d="{{full}}" fill="none" stroke="#fff4dc" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" style="filter: drop-shadow(0 0 8px #ffd27a)"></path>
+      </sc-if>
+      <sc-if value="{{settled}}" hint-placeholder-val="{{ false }}">
+        <path class="ro-patrol" pathLength="1" d="{{full}}" fill="none" stroke="#ffe7b3" stroke-width="3" stroke-linejoin="round" style="opacity: 0.5; filter: drop-shadow(0 0 4px #ffd27a)"></path>
+      </sc-if>
+    </g>
+  </svg>
+
+  <sc-if value="{{run}}" hint-placeholder-val="{{ false }}">
+    <div class="ro-give" style="position: absolute; left: 65px; top: 274px; width: 260px; height: 260px; box-sizing: border-box; border-radius: 50%; border: 2.5px solid #ffe7b3; box-shadow: 0 0 18px 2px rgba(255,210,122,0.55), inset 0 0 18px 2px rgba(255,210,122,0.35); pointer-events: none"></div>
+    <div class="ro-give2" style="position: absolute; left: 65px; top: 274px; width: 260px; height: 260px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #ffb547; pointer-events: none"></div>
+  </sc-if>
+
+  <div style="position: absolute; left: 0; right: 0; top: 326px; text-align: center">
+    <div class="{{kickClass}}" style="height: 100px; overflow: hidden; transform-origin: 50% 60%">
+      <div class="{{rollClass}}">
+        <div style="height: 100px; line-height: 100px; font-size: 108px; font-weight: 800; letter-spacing: -0.05em; padding-right: 5px">13</div>
+        <div style="height: 100px; line-height: 100px; font-size: 108px; font-weight: 800; letter-spacing: -0.05em; padding-right: 5px; color: #ffe7b3">14</div>
+      </div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600; margin-top: 2px">beats logged</div>
+    <div style="font-size: 13px; margin-top: 3px; transition: color .5s; color: {{statusColor}}">{{status}}</div>
+  </div>
+
+  <sc-if value="{{idle}}" hint-placeholder-val="{{ true }}">
+    <div class="ro-blink" style="position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #f4f1e8; {{cursorPos}}"></div>
+  </sc-if>
+  <sc-if value="{{settled}}" hint-placeholder-val="{{ false }}">
+    <div class="ro-beat" style="position: absolute; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #ffe7b3; {{peakPos}}"></div>
+  </sc-if>
+
+  <div class="{{pressClass}}" style="position: absolute; left: 24px; right: 24px; top: 730px">
+    <button type="button" class="{{btnClass}}" onClick="{{tap}}" style="width: 100%; height: 58px; border: none; border-radius: 29px; cursor: pointer; font: 600 16px Inter, sans-serif; transition: background .35s, color .35s; {{btnFx}}; background-color: #ffb547">{{btnText}}</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { stage: 0 }; this.t1 = null; this.t2 = null; }
+  componentWillUnmount() { clearTimeout(this.t1); clearTimeout(this.t2); }
+  renderVals() {
+    var self = this, stage = this.state.stage;
+    var idle = stage === 0, run = stage >= 1, landed = stage >= 2, settled = stage >= 3;
+    var S = 'GRGGGGGGGRGGGGRGRG';
+    var K = [[0.28, 0], [0.34, 0.14], [0.40, 0], [0.45, -0.14], [0.50, 1], [0.56, -0.28], [0.61, 0], [0.72, 0.22], [0.83, 0], [1, 0]];
+    function r1(v) { return Math.round(v * 10) / 10; }
+    // ring: 18 day slots of 20deg, starting at 6 o'clock and running clockwise; spikes point outward
+    var CX = 195, CY = 404, R = 130, A = 54, SL = Math.PI * 2 / 18;
+    function amp(p) { return A * (0.35 + 0.093 * Math.min(p, 7)); }
+    function P(t, r) { return r1(CX - r * Math.sin(t)) + ' ' + r1(CY + r * Math.cos(t)); }
+    function arc(t) { return ' A ' + R + ' ' + R + ' 0 0 1 ' + P(t, R); }
+    function beat(k, a) {
+      var p = '', pv = 0;
+      for (var j = 0; j < K.length; j++) {
+        var t = (k + K[j][0]) * SL, v = K[j][1];
+        p += (pv === 0 && v === 0) ? arc(t) : ' L ' + P(t, R + v * a);
+        pv = v;
+      }
+      return p;
+    }
+
+    // one continuous line through days 1..17 so the charge can travel it; skipped days are erased to a short arc
+    var hist = 'M ' + P(0, R), miss = '', erase = '', pos = 0;
+    for (var k = 0; k < 17; k++) {
+      if (S[k] === 'R') {
+        pos = 0;
+        hist += arc((k + 1) * SL);
+        erase += ' M ' + P((k + 0.02) * SL, R) + arc((k + 0.98) * SL);
+        miss += ' M ' + P((k + 0.27) * SL, R) + arc((k + 0.73) * SL);
+      } else { hist += beat(k, amp(pos)); pos++; }
+    }
+    var ta = amp(0), tMid = 17.5 * SL;
+    var peakX = CX - (R + ta) * Math.sin(tMid), peakY = CY + (R + ta) * Math.cos(tMid);
+    var baseX = CX - R * Math.sin(tMid), baseY = CY + R * Math.cos(tMid);
+
+    return {
+      idle: idle, run: run, settled: settled,
+      stem: 'M 195 730 L 195 ' + (CY + R),
+      hist: hist, miss: miss.trim(), erase: erase.trim(),
+      slot: 'M ' + P(17.1 * SL, R) + arc(17.9 * SL),
+      // today's beat is drawn at 6 o'clock and rotated into its slot, so its landing can stretch radially
+      todayLocal: 'M ' + P(-0.5 * SL, R) + beat(-0.5, ta),
+      todayRot: 'rotate(-10 ' + CX + ' ' + CY + ')',
+      todayOrigin: 'transform-origin: ' + CX + 'px ' + r1(CY + R * Math.cos(SL / 2)) + 'px;',
+      full: hist + beat(17, ta),
+      stemColor: landed ? '#b8741a' : '#262c3a',
+      warmPos: 'left: ' + r1(baseX - 90) + 'px; top: ' + r1(baseY - 90) + 'px;',
+      cursorPos: 'left: ' + r1(baseX - 4) + 'px; top: ' + r1(baseY - 4) + 'px;',
+      peakPos: 'left: ' + r1(peakX - 6) + 'px; top: ' + r1(peakY - 6) + 'px;',
+      heartClass: run ? 'ro-heart' : '',
+      rollClass: run ? 'ro-roll' : '', kickClass: run ? 'ro-kick' : '',
+      status: landed ? 'Full circle · streak 1' : (run ? 'Going round…' : 'Today is waiting'),
+      statusColor: landed ? '#ffb547' : '#a3a9b8',
+      pressClass: run ? 'ro-press' : '',
+      btnClass: idle ? 'ro-lub' : '',
+      btnFx: idle ? 'background: #ffb547; color: #2a1600; box-shadow: 0 6px 20px rgba(255,181,71,0.14);' : 'background: #171b24; color: #ffb547; box-shadow: inset 0 0 0 1.5px #b8741a;',
+      btnText: idle ? 'Log today’s beat' : (settled ? 'Beat logged · undo' : 'Beat logged'),
+      tap: function () {
+        clearTimeout(self.t1); clearTimeout(self.t2);
+        if (self.state.stage !== 0) { self.setState({ stage: 0 }); return; }
+        self.setState({ stage: 1 });
+        self.t1 = setTimeout(function () { self.setState({ stage: 2 }); }, 2900);
+        self.t2 = setTimeout(function () { self.setState({ stage: 3 }); }, 3800);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+package app.heartbeat.habit.ui.orbit
+
+import app.heartbeat.core.Day
+import java.time.LocalDate
+
+/** Everything the Orbit screen draws. Built by MainViewModel from Heartbeat / StatsCalculator. */
+data class OrbitUiState(
+    val habitName: String,
+    /** 1-based day of the journey ("Day N of 365"). */
+    val dayNumber: Int,
+    val journeyLength: Int,
+    /** The most recent days (up to Heartbeat.RING_DAYS), oldest first; last one is today. */
+    val ring: List<Day>,
+    /** Total beats in the whole journey (the big number). */
+    val totalBeats: Int,
+    val currentStreak: Int,
+    val todayLogged: Boolean,
+    val today: LocalDate,
+)
