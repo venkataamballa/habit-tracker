@@ -262,6 +262,21 @@ class OrbitGeometryTest {
         assertEquals(0.5f, p.fractionAt(1), 1e-6f)
         val c = Polyline.concat(Polyline(floatArrayOf(0f, 0f, 1f, 0f)), Polyline(floatArrayOf(1f, 0f, 1f, 1f)))
         assertEquals(3, c.count)
+        // segmentInto matches segment and allocates into the caller's buffer.
+        val buf = FloatArray(p.points.size + 4)
+        val n = p.segmentInto(0.25f, 0.75f, buf)
+        assertTrue(buf.copyOf(n).contentEquals(s))
+        assertEquals(0, p.segmentInto(0.5f, 0.4f, buf))
+        assertEquals(4, p.segmentInto(0.5f, 0.5f + 1e-7f, buf))
+    }
+
+    @Test fun skippedSlotAtDoesNotWrapOnAPartialRing() {
+        // Slot 0 skipped, ring of 5 days: a tap late in slot 4 (today) must not reach slot 0.
+        val g = geo(ring("RGGG"))
+        val late = g.point(4.9 * slot, r)
+        assertNull(g.skippedSlotAt(late.x, late.y))
+        val early = g.point(0.1 * slot, r)
+        assertEquals(0, g.skippedSlotAt(early.x, early.y))
     }
 
     @Test fun keypointsMatchBrief() {

@@ -145,7 +145,7 @@ private fun DrawScope.drawLubGlow(blur: Float, alpha: Float, dy: Float) {
 }
 
 /**
- * The big count with its roll-up, kick, label and status line. Tapping the number opens Stats.
+ * The big count with its roll-up, kick, label and status line. Tapping the digits opens Stats.
  *
  * @param rollFrom the count before this check-in (rolls to rollFrom + 1 while RUNNING).
  */
@@ -184,20 +184,22 @@ internal fun BeatCount(
                     scaleY = k
                     transformOrigin = TransformOrigin(0.5f, 0.6f)
                 }
-                .clipToBounds()
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClickLabel = "Open stats",
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
+                .clipToBounds(),
         ) {
+            // Only the digits are tappable (not the whole box), so the ring's inner tap band stays free.
+            val tap = Modifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClickLabel = "Open stats",
+                role = Role.Button,
+                onClick = onClick,
+            )
             if (phase == CheckInPhase.RUNNING) {
                 CountLine(
                     value = rollFrom,
                     color = Accent.text,
                     size = countSize,
+                    textModifier = tap,
                     modifier = Modifier.graphicsLayer {
                         val roll = Timeline.ROLL.transform(Timeline.progress(timeline(), Timeline.ROLL_AT, Timeline.ROLL_DUR))
                         translationY = -roll * boxHeight.toPx()
@@ -207,6 +209,7 @@ internal fun BeatCount(
                     value = rollFrom + 1,
                     color = Accent.highlight2,
                     size = countSize,
+                    textModifier = tap,
                     modifier = Modifier.graphicsLayer {
                         val roll = Timeline.ROLL.transform(Timeline.progress(timeline(), Timeline.ROLL_AT, Timeline.ROLL_DUR))
                         translationY = (1f - roll) * boxHeight.toPx()
@@ -217,6 +220,7 @@ internal fun BeatCount(
                     value = total,
                     color = if (phase == CheckInPhase.SETTLED) Accent.highlight2 else Accent.text,
                     size = countSize,
+                    textModifier = tap,
                 )
             }
         }
@@ -238,7 +242,13 @@ internal fun BeatCount(
 }
 
 @Composable
-private fun CountLine(value: Int, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
+private fun CountLine(
+    value: Int,
+    color: Color,
+    size: TextUnit,
+    modifier: Modifier = Modifier,
+    textModifier: Modifier = Modifier,
+) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
             text = value.toString(),
@@ -250,7 +260,8 @@ private fun CountLine(value: Int, color: Color, size: TextUnit, modifier: Modifi
             softWrap = false,
             modifier = Modifier
                 .wrapContentHeight(unbounded = true)
-                .wrapContentWidth(unbounded = true),
+                .wrapContentWidth(unbounded = true)
+                .then(textModifier),
         )
     }
 }

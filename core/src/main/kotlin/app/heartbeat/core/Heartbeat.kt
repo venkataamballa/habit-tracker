@@ -147,7 +147,8 @@ object StatsCalculator {
             val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING }
             WeekdayStat(ofDay.count { it.kind == DayKind.BEAT }, ofDay.size)
         }
-        val dayNumber = days.size
+        // Capped: a start picked up to 364 days back must never read "Day 366 of 365".
+        val dayNumber = min(days.size, journeyLength)
         return Stats(
             totalBeats = beats,
             currentStreak = run,

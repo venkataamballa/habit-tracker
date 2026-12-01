@@ -39,7 +39,10 @@ fun SettingsScreen(habit: Habit, onSave: (Habit) -> Unit, onRestart: () -> Unit,
     var lastReminder by rememberSaveable { mutableStateOf(habit.reminderTime ?: ReminderMath.DEFAULT_TIME) }
     var showTime by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
-    val gate = rememberNotificationPermissionGate()
+    // The Save action is derived from saved state, so it survives rotation during the permission dialog.
+    val gate = rememberNotificationGate(hintBeforeAsking = true) {
+        onSave(habit.copy(name = name.trim(), reminderTime = reminder))
+    }
 
     val changed = name.trim() != habit.name || reminder != habit.reminderTime
 
@@ -66,6 +69,7 @@ fun SettingsScreen(habit: Habit, onSave: (Habit) -> Unit, onRestart: () -> Unit,
                 lastTime = lastReminder,
                 onPick = { showTime = true },
                 onChange = { reminder = it },
+                notificationsOff = gate.blocked(reminder),
             )
 
             Spacer(Modifier.height(48.dp))
@@ -86,10 +90,7 @@ fun SettingsScreen(habit: Habit, onSave: (Habit) -> Unit, onRestart: () -> Unit,
             text = "Save",
             enabled = changed && name.isNotBlank(),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-            onClick = {
-                val updated = habit.copy(name = name.trim(), reminderTime = reminder)
-                gate(reminder) { onSave(updated) }
-            },
+            onClick = { gate.request(reminder) },
         )
     }
 

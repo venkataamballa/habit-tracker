@@ -59,29 +59,43 @@ class Polyline(val points: FloatArray) {
      * as x,y pairs. Empty when the clamped range is empty.
      */
     fun segment(from: Float, to: Float): FloatArray {
-        if (count < 2 || length <= 0f) return FloatArray(0)
+        val buf = FloatArray(points.size + 4)
+        val n = segmentInto(from, to, buf)
+        return if (n == buf.size) buf else buf.copyOf(n)
+    }
+
+    /**
+     * Like [segment] but writes into [out] (which must hold at least `points.size + 4` floats) and
+     * returns how many floats were written (0 when the range is empty). Allocates nothing, for per-frame use.
+     */
+    fun segmentInto(from: Float, to: Float, out: FloatArray): Int {
+        if (count < 2 || length <= 0f) return 0
         val a = from.coerceIn(0f, 1f) * length
         val b = to.coerceIn(0f, 1f) * length
-        if (b <= a) return FloatArray(0)
+        if (b <= a) return 0
+        require(out.size >= points.size + 4) { "buffer too small" }
         val ia = indexAt(a)
         val ib = indexAt(b)
-        val out = ArrayList<Float>((ib - ia + 3) * 2)
-        val pa = lerpPoint(ia, a)
-        out += pa.x; out += pa.y
+        var n = 0
+        val ax = lerpX(ia, a)
+        val ay = lerpY(ia, a)
+        out[n++] = ax; out[n++] = ay
         for (i in ia + 1..ib) {
             // Skip a point identical to the cut start (cut exactly on a vertex).
             if (cumulative[i] <= a) continue
-            out += x(i); out += y(i)
+            out[n++] = x(i); out[n++] = y(i)
         }
-        val pb = lerpPoint(ib, b)
+        val bx = lerpX(ib, b)
+        val by = lerpY(ib, b)
         if (cumulative[ib] < b) {
-            out += pb.x; out += pb.y
+            out[n++] = bx; out[n++] = by
         }
-        if (out.size < 4) {
-            // Degenerate but non-empty range: return a zero-length 2-point line so round caps still draw.
-            return floatArrayOf(pa.x, pa.y, pb.x, pb.y)
+        if (n < 4) {
+            // Degenerate but non-empty range: a zero-length 2-point line so round caps still draw.
+            out[0] = ax; out[1] = ay; out[2] = bx; out[3] = by
+            n = 4
         }
-        return out.toFloatArray()
+        return n
     }
 
     /** Index i such that cumulative[i] <= d < cumulative[i + 1] (clamped to a valid segment start). */
@@ -95,12 +109,18 @@ class Polyline(val points: FloatArray) {
         return lo
     }
 
-    private fun lerpPoint(i: Int, d: Float): Pt {
-        if (i >= count - 1) return Pt(x(count - 1), y(count - 1))
+    private fun lerpPoint(i: Int, d: Float): Pt = Pt(lerpX(i, d), lerpY(i, d))
+
+    private fun lerpT(i: Int, d: Float): Float {
         val seg = cumulative[i + 1] - cumulative[i]
-        val t = if (seg <= 0f) 0f else ((d - cumulative[i]) / seg).coerceIn(0f, 1f)
-        return Pt(x(i) + (x(i + 1) - x(i)) * t, y(i) + (y(i + 1) - y(i)) * t)
+        return if (seg <= 0f) 0f else ((d - cumulative[i]) / seg).coerceIn(0f, 1f)
     }
+
+    private fun lerpX(i: Int, d: Float): Float =
+        if (i >= count - 1) x(count - 1) else x(i) + (x(i + 1) - x(i)) * lerpT(i, d)
+
+    private fun lerpY(i: Int, d: Float): Float =
+        if (i >= count - 1) y(count - 1) else y(i) + (y(i + 1) - y(i)) * lerpT(i, d)
 
     companion object {
         val EMPTY = Polyline(FloatArray(0))
@@ -384,7 +404,7 @@ class OrbitGeometry(
 
     /**
      * Like [slotAt] but only for skipped days, and extra forgiving: a tap in the outer third of a
-     * neighbouring slot also hits a skipped day next to it.
+     * neighbouring slot also hits a skipped day next to it (wrapping across 6 o'clock on a full ring).
      */
     fun skippedSlotAt(
         x: Float,
@@ -395,10 +415,13 @@ class OrbitGeometry(
         val pos = slotPosition(x, y, inner, outer) ?: return null
         val k = floor(pos).toInt()
         val f = pos - k
+        // On a full ring slot 0 and the last slot meet at 6 o'clock, so neighbours wrap around.
+        val full = days.size == slots
+        fun neighbour(i: Int): Int = if (full) Math.floorMod(i, slots) else i
         val candidates = when {
-            f < 0.35 -> listOf(k, k - 1)
-            f > 0.65 -> listOf(k, k + 1)
-            else -> listOf(k)
+            f < 0.35 -> intArrayOf(k, neighbour(k - 1))
+            f > 0.65 -> intArrayOf(k, neighbour(k + 1))
+            else -> intArrayOf(k)
         }
         return candidates.firstOrNull { it in days.indices && days[it].kind == DayKind.SKIPPED }
     }

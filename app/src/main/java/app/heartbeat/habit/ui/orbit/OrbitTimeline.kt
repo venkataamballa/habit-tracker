@@ -18,9 +18,12 @@ internal object Timeline {
     /** Stage 2 of the prototype: stem turns dim, status says "Full circle". */
     const val LANDED = 2.9f
 
-    /** Today's beat lands (scaleY bottoms out at 60% of roLand, 2.0 + 0.6 s): first haptic tap. */
-    const val HAPTIC_MS = 2300L
+    /** Today's beat lands (scaleY bottoms out at 60% of roLand, 2.0 + 0.6 s): first haptic tap, second 120 ms later. */
+    const val HAPTIC_MS = 2600L
     const val HAPTIC_GAP_MS = 120L
+
+    /** After a log tap the button ignores taps this long (no accidental undo / double log). */
+    const val TAP_GUARD_MS = 1000L
 
     // easings (cubic-bezier values from the prototype CSS)
     val PRESS: Easing = CubicBezierEasing(0.3f, 0.7f, 0.3f, 1f)

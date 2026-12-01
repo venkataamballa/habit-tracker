@@ -32,44 +32,140 @@ internal class OrbitPaths(val geo: OrbitGeometry) {
     val glowBeats: List<Pair<BeatShape, Path>> = geo.beats
         .filter { it.day.tier == Tier.GLOW || it.day.tier == Tier.ECHO }
         .map { it to polylinePath(it.line.points) }
+
+    private var warm: Brush? = null
+    private var warmRadius = 0f
+
+    /** The warm glow brush at today's slot in its settled state, cached. */
+    fun settledWarm(radius: Float): Brush {
+        val today = geo.today
+        val cached = warm
+        if (cached != null && warmRadius == radius) return cached
+        val b = warmBrush(if (today != null) Offset(today.base.x, today.base.y) else Offset.Zero, radius)
+        warm = b
+        warmRadius = radius
+        return b
+    }
+
+    // Reused every frame (no per-frame allocation): scratch paths and point buffers.
+    private val litScratch: Path = Path()
+    private val segScratch: Path = Path()
+    private val todayScratch: Path = Path()
+    private val historyBuf = FloatArray(geo.history.points.size + 4)
+    private val fullBuf = FloatArray(geo.full.points.size + 4)
+    private val todayBuf = FloatArray((geo.today?.localBeat?.points?.size ?: 0) + 4)
+
+    /** Visible history from its start up to [upTo] (fraction of length). */
+    fun lit(upTo: Float): Path {
+        litScratch.reset()
+        for (r in geo.historyVisible) {
+            if (r.start >= upTo) break
+            litScratch.addPolyline(historyBuf, geo.history.segmentInto(r.start, min(r.end, upTo), historyBuf))
+        }
+        return litScratch
+    }
+
+    /** [from]..[to] of the history line. */
+    fun historySegment(from: Float, to: Float): Path {
+        segScratch.reset()
+        segScratch.addPolyline(historyBuf, geo.history.segmentInto(from, to, historyBuf))
+        return segScratch
+    }
+
+    /** [from]..[to] of the full line. */
+    fun fullSegment(from: Float, to: Float): Path {
+        segScratch.reset()
+        segScratch.addPolyline(fullBuf, geo.full.segmentInto(from, to, fullBuf))
+        return segScratch
+    }
+
+    /** The first [upTo] of today's local beat. */
+    fun todayPart(upTo: Float): Path {
+        todayScratch.reset()
+        val t = geo.today ?: return todayScratch
+        todayScratch.addPolyline(todayBuf, t.localBeat.segmentInto(0f, upTo, todayBuf))
+        return todayScratch
+    }
 }
+
+/**
+ * Strokes and path effects for one scale unit [u] (px per reference unit), built once and reused
+ * every frame. Widths are the prototype's, in reference px.
+ */
+internal class OrbitPens(val u: Float) {
+    class Glow(width: Float, u: Float) {
+        val core = line(width * u)
+        val mid = line((width + 5f) * u)
+        val wide = line((width + 11f) * u)
+    }
+
+    val history = line(2.2f * u)
+    val lit = line(2.4f * u)
+    val skipped = line(2.8f * u)
+    val glowTierDim = line(6f * u)
+    val brightBase = line(14f * u)
+    val brightWide = line(16f * u)
+    val brightMid = line(7f * u)
+    val glow24 = Glow(2.4f, u)
+    val glow30 = Glow(3f, u)
+    val glow34 = Glow(3.4f, u)
+    val marker = Stroke(width = 1.4f * u)
+    val giveGlow = Stroke(width = 16f * u)
+    val give1 = Stroke(width = 2.5f * u)
+    val give2 = Stroke(width = 1.5f * u)
+    val peak = Stroke(width = 2f * u)
+    val pending = Stroke(
+        width = 2f * u,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 4f * u), 0f),
+    )
+
+    /** Marching stem dash (3 7) at [MARCH_STEPS] phases of its 10-unit period. */
+    val march: Array<PathEffect> = Array(MARCH_STEPS) { i ->
+        PathEffect.dashPathEffect(floatArrayOf(3f * u, 7f * u), 10f * u * i / MARCH_STEPS)
+    }
+
+    companion object {
+        const val MARCH_STEPS = 24
+    }
+}
+
+internal fun warmBrush(centre: Offset, radius: Float): Brush = Brush.radialGradient(
+    0f to Accent.highlight.copy(alpha = 0.42f),
+    0.5f to Accent.accent.copy(alpha = 0.16f),
+    1f to Accent.accent.copy(alpha = 0f),
+    center = centre,
+    radius = radius,
+)
 
 internal fun polylinePath(pts: FloatArray): Path = Path().apply { addPolyline(pts) }
 
-internal fun Path.addPolyline(pts: FloatArray) {
-    if (pts.size < 4) return
+internal fun Path.addPolyline(pts: FloatArray, n: Int = pts.size) {
+    if (n < 4) return
     moveTo(pts[0], pts[1])
     var i = 2
-    while (i + 1 < pts.size) {
+    while (i + 1 < n) {
         lineTo(pts[i], pts[i + 1])
         i += 2
     }
 }
 
-private fun line(width: Float): Stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+internal fun line(width: Float): Stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 /** A line with a soft glow: wider, low-alpha strokes underneath (the prototype's drop-shadow). */
 private fun DrawScope.glowPath(
     path: Path,
     core: Color,
     glow: Color,
-    width: Float,
-    u: Float,
+    pen: OrbitPens.Glow,
     alpha: Float = 1f,
     glowStrength: Float = 1f,
 ) {
     if (alpha <= 0f) return
-    drawPath(path, glow, alpha = (0.09f * alpha * glowStrength).coerceIn(0f, 1f), style = line(width + 11f * u))
-    drawPath(path, glow, alpha = (0.2f * alpha * glowStrength).coerceIn(0f, 1f), style = line(width + 5f * u))
-    drawPath(path, core, alpha = alpha.coerceIn(0f, 1f), style = line(width))
-}
-
-/** The part of the visible history from its start up to [upTo] (fraction of length). */
-private fun litHistory(geo: OrbitGeometry, upTo: Float): Path = Path().apply {
-    for (r in geo.historyVisible) {
-        if (r.start >= upTo) break
-        addPolyline(geo.history.segment(r.start, min(r.end, upTo)))
-    }
+    drawPath(path, glow, alpha = (0.09f * alpha * glowStrength).coerceIn(0f, 1f), style = pen.wide)
+    drawPath(path, glow, alpha = (0.2f * alpha * glowStrength).coerceIn(0f, 1f), style = pen.mid)
+    drawPath(path, core, alpha = alpha.coerceIn(0f, 1f), style = pen.core)
 }
 
 /**
@@ -77,7 +173,7 @@ private fun litHistory(geo: OrbitGeometry, upTo: Float): Path = Path().apply {
  *
  * @param t seconds into the check-in timeline (ignored unless RUNNING; SETTLED draws its end state).
  * @param clock seconds since the current phase started (idle / settled loops).
- * @param u pixels per reference unit (the 390-wide prototype frame).
+ * @param pens strokes for the current scale (pens.u = pixels per reference unit of the 390-wide frame).
  * @param stemFromY y of the button top, where the stem starts.
  * @param bright the whole ring glows brighter (streak of 30+).
  */
@@ -87,10 +183,11 @@ internal fun DrawScope.drawOrbit(
     t: Float,
     clock: Float,
     reduced: Boolean,
-    u: Float,
+    pens: OrbitPens,
     stemFromY: Float,
     bright: Boolean,
 ) {
+    val u = pens.u
     val geo = paths.geo
     val idle = phase == CheckInPhase.IDLE
     val run = !idle
@@ -105,13 +202,8 @@ internal fun DrawScope.drawOrbit(
         val radius = 90f * u * Timeline.warmScale.at(p)
         val base = Offset(today.base.x, today.base.y)
         drawCircle(
-            brush = Brush.radialGradient(
-                0f to Accent.highlight.copy(alpha = 0.42f),
-                0.5f to Accent.accent.copy(alpha = 0.16f),
-                1f to Accent.accent.copy(alpha = 0f),
-                center = base,
-                radius = radius,
-            ),
+            // Settled (drawn every frame for the patrol light): reuse one brush.
+            brush = if (p >= 1f) paths.settledWarm(radius) else warmBrush(base, radius),
             radius = radius,
             center = base,
             alpha = Timeline.warmAlpha.at(p).coerceIn(0f, 1f),
@@ -142,15 +234,16 @@ internal fun DrawScope.drawOrbit(
         if (idle) {
             // Marching dots (dash 3 7, 1.6 s loop) towards the ring.
             val march = if (reduced) 0f else Timeline.loop(clock, Timeline.MARCH_LOOP)
-            val period = 10f * u
-            val phaseOffset = (period - (2f * period * march) % period) % period
+            // Two dash periods per loop, moving towards the ring (CSS dashoffset 0 -> -20).
+            val steps = OrbitPens.MARCH_STEPS
+            val step = (steps - ((2f * march * steps).toInt() % steps)) % steps
             drawLine(
                 color = Accent.lineStrong,
                 start = stemBottom,
                 end = stemTop,
                 strokeWidth = 2f * u,
                 cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * u, 7f * u), phaseOffset),
+                pathEffect = pens.march[step],
             )
         } else {
             val lit = Timeline.EASE.transform(Timeline.progress(tt, Timeline.LANDED, Timeline.STEM_LIT_DUR))
@@ -184,34 +277,34 @@ internal fun DrawScope.drawOrbit(
     withTransform({ scale(heart, heart, ringCentre) }) {
         val lit: Path? = when {
             lap >= 1f -> paths.history
-            lap > 0f -> litHistory(geo, lap)
+            lap > 0f -> paths.lit(lap)
             else -> null
         }
 
         // Whole ring glows brighter on a 30+ streak.
         if (bright) {
-            drawPath(paths.history, Accent.accent, alpha = 0.06f, style = line(14f * u))
+            drawPath(paths.history, Accent.accent, alpha = 0.06f, style = pens.brightBase)
             if (lit != null) {
-                drawPath(lit, Accent.accent, alpha = 0.12f, style = line(16f * u))
-                drawPath(lit, Accent.highlight, alpha = 0.18f, style = line(7f * u))
+                drawPath(lit, Accent.accent, alpha = 0.12f, style = pens.brightWide)
+                drawPath(lit, Accent.highlight, alpha = 0.18f, style = pens.brightMid)
             }
         }
 
         // History: dim until the charge relights it in the accent colour.
-        drawPath(paths.history, Accent.dim2, style = line(2.2f * u))
-        if (lit != null) drawPath(lit, Accent.accent, style = line(2.4f * u))
+        drawPath(paths.history, Accent.dim2, style = pens.history)
+        if (lit != null) drawPath(lit, Accent.accent, style = pens.lit)
 
         // GLOW / ECHO tier beats: brighter, with a glow once lit.
         for ((beat, path) in paths.glowBeats) {
             if (beat.endFraction <= lap + 1e-4f) {
-                glowPath(path, Accent.highlight, Accent.accent, 2.4f * u, u, glowStrength = 1.4f)
+                glowPath(path, Accent.highlight, Accent.accent, pens.glow24, glowStrength = 1.4f)
             } else {
-                drawPath(path, Accent.dim, alpha = 0.18f, style = line(6f * u))
+                drawPath(path, Accent.dim, alpha = 0.18f, style = pens.glowTierDim)
             }
         }
 
         // Skipped beats: short ice-blue arcs.
-        drawPath(paths.skipped, Accent.skipped, style = line(2.8f * u))
+        drawPath(paths.skipped, Accent.skipped, style = pens.skipped)
 
         // Fixed-later beats: a small dot inside the ring.
         for (dot in geo.fixedDots) {
@@ -230,23 +323,14 @@ internal fun DrawScope.drawOrbit(
                 color = if (litMark) Accent.highlight2 else Accent.dim,
                 radius = 3f * u,
                 center = c,
-                style = Stroke(width = 1.4f * u),
+                style = pens.marker,
             )
         }
 
         // Today, waiting: a dotted gap.
         val pending = paths.pending
         if (idle && pending != null) {
-            drawPath(
-                pending,
-                Accent.lineStrong,
-                style = Stroke(
-                    width = 2f * u,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 4f * u), 0f),
-                ),
-            )
+            drawPath(pending, Accent.lineStrong, style = pens.pending)
         }
 
         // Today's beat: drawn at 6 o'clock and rotated into its slot so the landing stretches radially.
@@ -254,31 +338,26 @@ internal fun DrawScope.drawOrbit(
             val drawP = Timeline.DRAW_TODAY.transform(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_DRAW_DUR))
             val scaleY = Timeline.land.at(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_LAND_DUR))
             val local = paths.todayLocal
-            val path = if (drawP >= 1f && local != null) {
-                local
-            } else {
-                polylinePath(today.localBeat.segment(0f, drawP))
-            }
+            val path = if (drawP >= 1f && local != null) local else paths.todayPart(drawP)
             val pivot = Offset(today.landingPivot.x, today.landingPivot.y)
             withTransform({
                 rotate(today.rotationDegrees, ringCentre)
                 scale(1f, scaleY, pivot)
             }) {
-                glowPath(path, Accent.highlight3, Accent.highlight, 3f * u, u, glowStrength = 1.6f)
+                glowPath(path, Accent.highlight3, Accent.highlight, pens.glow30, glowStrength = 1.6f)
             }
         }
 
         // The charge lapping the history line.
         if (run && !geo.history.isEmpty && Timeline.active(tt, Timeline.LAP_AT, Timeline.LAP_DUR)) {
             val x = Timeline.LAP.transform(Timeline.progress(tt, Timeline.LAP_AT, Timeline.LAP_DUR))
-            val seg = geo.history.segment(x, x + 0.02f)
-            if (seg.size >= 4) glowPath(polylinePath(seg), Accent.highlight3, Accent.highlight, 3.4f * u, u, glowStrength = 1.8f)
+            glowPath(paths.historySegment(x, x + 0.02f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
         }
 
         // Flash of the whole ring as the beat lands.
         if (run && Timeline.active(tt, Timeline.FLASH_AT, Timeline.FLASH_DUR)) {
             val a = Timeline.flash.at(Timeline.progress(tt, Timeline.FLASH_AT, Timeline.FLASH_DUR))
-            glowPath(paths.full, Accent.highlight3, Accent.highlight, 3f * u, u, alpha = a, glowStrength = 1.4f)
+            glowPath(paths.full, Accent.highlight3, Accent.highlight, pens.glow30, alpha = a, glowStrength = 1.4f)
         }
 
         // Settled: a soft light patrols the ring (7 s loop).
@@ -286,8 +365,7 @@ internal fun DrawScope.drawOrbit(
             val pc = clock - Timeline.PATROL_DELAY
             if (pc >= 0f) {
                 val x = -0.03f + Timeline.loop(pc, Timeline.PATROL_LOOP)
-                val seg = geo.full.segment(x, x + 0.03f)
-                if (seg.size >= 4) glowPath(polylinePath(seg), Accent.highlight2, Accent.highlight, 3f * u, u, alpha = 0.5f)
+                glowPath(paths.fullSegment(x, x + 0.03f), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.5f)
             }
         }
     }
@@ -299,14 +377,14 @@ internal fun DrawScope.drawOrbit(
             val p = Timeline.progress(tt, Timeline.GIVE1_AT, Timeline.GIVE_DUR)
             val radius = (r - 1.25f * u) * Timeline.giveScale.at(p)
             val a = Timeline.giveAlpha.at(p).coerceIn(0f, 1f)
-            drawCircle(Accent.highlight, radius = radius, center = ringCentre, alpha = 0.22f * a, style = Stroke(width = 16f * u))
-            drawCircle(Accent.highlight2, radius = radius, center = ringCentre, alpha = a, style = Stroke(width = 2.5f * u))
+            drawCircle(Accent.highlight, radius = radius, center = ringCentre, alpha = 0.22f * a, style = pens.giveGlow)
+            drawCircle(Accent.highlight2, radius = radius, center = ringCentre, alpha = a, style = pens.give1)
         }
         if (Timeline.active(tt, Timeline.GIVE2_AT, Timeline.GIVE_DUR)) {
             val p = Timeline.progress(tt, Timeline.GIVE2_AT, Timeline.GIVE_DUR)
             val radius = (r - 0.75f * u) * Timeline.giveScale.at(p)
             val a = Timeline.giveAlpha.at(p).coerceIn(0f, 1f)
-            drawCircle(Accent.accent, radius = radius, center = ringCentre, alpha = a, style = Stroke(width = 1.5f * u))
+            drawCircle(Accent.accent, radius = radius, center = ringCentre, alpha = a, style = pens.give2)
         }
     }
 
@@ -326,7 +404,7 @@ internal fun DrawScope.drawOrbit(
             radius = 7f * u * sc,
             center = Offset(today.peak.x, today.peak.y),
             alpha = a,
-            style = Stroke(width = 2f * u * sc),
+            style = pens.peak,
         )
     }
 }
@@ -350,4 +428,21 @@ internal fun DrawScope.drawGear(color: Color) {
     }
     drawCircle(color, radius = 7f * s, center = c, style = Stroke(width = 2.2f * s))
     drawCircle(color, radius = 2.8f * s, center = c, style = Stroke(width = 1.8f * s))
+}
+
+/** Stats entry for the header: a tiny 3-bar chart. */
+internal fun DrawScope.drawStatsBars(color: Color) {
+    val s = size.minDimension / 24f
+    val bottom = center.y + 8f * s
+    val bars = floatArrayOf(7f, 12f, 16f)
+    for (i in bars.indices) {
+        val x = center.x + (i - 1) * 6.5f * s
+        drawLine(
+            color,
+            start = Offset(x, bottom),
+            end = Offset(x, bottom - bars[i] * s),
+            strokeWidth = 3.2f * s,
+            cap = StrokeCap.Round,
+        )
+    }
 }

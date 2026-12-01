@@ -45,7 +45,10 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
     var lastReminder by rememberSaveable { mutableStateOf(ReminderMath.DEFAULT_TIME) }
     var showDate by rememberSaveable { mutableStateOf(false) }
     var showTime by rememberSaveable { mutableStateOf(false) }
-    val gate = rememberNotificationPermissionGate()
+    // The Start action is derived from saved state, so it survives rotation during the permission dialog.
+    val gate = rememberNotificationGate(hintBeforeAsking = false) {
+        onDone(Habit(name = name.trim(), startDate = start, reminderTime = reminder))
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -71,6 +74,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                     lastTime = lastReminder,
                     onPick = { showTime = true },
                     onChange = { reminder = it },
+                    notificationsOff = gate.blocked(reminder),
                 )
             }
 
@@ -81,10 +85,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
         AccentButton(
             text = "Start",
             enabled = name.isNotBlank(),
-            onClick = {
-                val habit = Habit(name = name.trim(), startDate = start, reminderTime = reminder)
-                gate(reminder) { onDone(habit) }
-            },
+            onClick = { gate.request(reminder) },
         )
     }
 

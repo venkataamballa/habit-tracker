@@ -1,8 +1,12 @@
 package app.heartbeat.habit.ui.setup
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,8 +35,11 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +49,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.heartbeat.core.ReminderMath
 import app.heartbeat.habit.ui.theme.Accent
 import java.time.LocalTime
@@ -110,26 +121,35 @@ internal fun SettingRow(
  * [lastTime] is what the switch restores when turned back on.
  */
 @Composable
-internal fun ReminderRow(time: LocalTime?, lastTime: LocalTime, onPick: () -> Unit, onChange: (LocalTime?) -> Unit) {
-    SettingRow(
-        label = "Daily reminder",
-        value = if (time == null) "Off" else ReminderMath.formatTime(time),
-        onClick = onPick,
-        trailing = {
-            Switch(
-                checked = time != null,
-                onCheckedChange = { on -> onChange(if (on) lastTime else null) },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Accent.onAccent,
-                    checkedTrackColor = Accent.accent,
-                    checkedBorderColor = Accent.accent,
-                    uncheckedThumbColor = Accent.textSecondary,
-                    uncheckedTrackColor = Accent.background,
-                    uncheckedBorderColor = Accent.lineStrong,
-                ),
-            )
-        },
-    )
+internal fun ReminderRow(
+    time: LocalTime?,
+    lastTime: LocalTime,
+    onPick: () -> Unit,
+    onChange: (LocalTime?) -> Unit,
+    notificationsOff: Boolean = false,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        SettingRow(
+            label = "Daily reminder",
+            value = if (time == null) "Off" else ReminderMath.formatTime(time),
+            onClick = onPick,
+            trailing = {
+                Switch(
+                    checked = time != null,
+                    onCheckedChange = { on -> onChange(if (on) lastTime else null) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Accent.onAccent,
+                        checkedTrackColor = Accent.accent,
+                        checkedBorderColor = Accent.accent,
+                        uncheckedThumbColor = Accent.textSecondary,
+                        uncheckedTrackColor = Accent.background,
+                        uncheckedBorderColor = Accent.lineStrong,
+                    ),
+                )
+            },
+        )
+        if (notificationsOff) NotificationsOffHint()
+    }
 }
 
 /** Material3 TimePicker in a dialog. "No reminder" clears it. */
@@ -194,31 +214,89 @@ internal fun Group(modifier: Modifier = Modifier, content: @Composable () -> Uni
 }
 
 /**
- * Returns `gate(reminderTime) { proceed() }`: on Android 13+ it asks for POST_NOTIFICATIONS first when a
- * reminder is set and the permission is missing; [proceed] runs whatever the answer (the app works
- * without notifications, the reminder just stays silent).
+ * POST_NOTIFICATIONS handling for the setup screens.
+ *
+ * [request] runs the screen's [onProceed] right away, or (Android 13+, reminder set, permission missing) after
+ * the system dialog, whatever the answer. The action itself is NOT stored: the screen derives it from its own
+ * saved state each time, and only the "waiting for the answer" flag is saved, so a rotation while the dialog
+ * is up still completes Start/Save.
+ */
+internal class NotificationGate(
+    val request: (LocalTime?) -> Unit,
+    /** True when a set reminder could not be shown (permission denied or app notifications turned off). */
+    val blocked: (LocalTime?) -> Boolean,
+)
+
+/**
+ * @param hintBeforeAsking show [NotificationGate.blocked] even if this screen never asked (Settings: first run
+ *   already asked). First run passes false so the hint doesn't appear before the user was ever asked.
  */
 @Composable
-internal fun rememberNotificationPermissionGate(): (LocalTime?, () -> Unit) -> Unit {
+internal fun rememberNotificationGate(hintBeforeAsking: Boolean, onProceed: () -> Unit): NotificationGate {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val proceed by rememberUpdatedState(onProceed)
+    var awaiting by rememberSaveable { mutableStateOf(false) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    // Bumped on every resume so the hint follows changes made in system settings.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
+
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        val next = pending
-        pending = null
-        next?.invoke()
+        asked = true
+        resumes++
+        if (awaiting) {
+            awaiting = false
+            proceed()
+        }
     }
-    return remember(context, launcher) {
-        { time: LocalTime?, proceed: () -> Unit ->
-            val needs = time != null &&
+
+    val enabled = remember(resumes) { notificationsAllowed(context) }
+    return NotificationGate(
+        request = { time ->
+            val needsAsk = time != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED
-            if (needs) {
-                pending = proceed
+            if (needsAsk) {
+                awaiting = true
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 proceed()
             }
-        }
-    }
+        },
+        blocked = { time -> time != null && !enabled && (asked || hintBeforeAsking) },
+    )
+}
+
+private fun notificationsAllowed(context: Context): Boolean {
+    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+    return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+}
+
+/** One-line hint under the reminder row; tapping opens the app's notification settings. */
+@Composable
+internal fun NotificationsOffHint() {
+    val context = LocalContext.current
+    Text(
+        text = "Notifications are off for Heartbeat",
+        color = Accent.skipped,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable {
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(intent)
+                } catch (e: ActivityNotFoundException) {
+                    // No settings screen to open: the hint still explains why nothing arrives.
+                }
+            }
+            .wrapContentHeight(Alignment.CenterVertically)
+            .padding(horizontal = 4.dp),
+    )
 }

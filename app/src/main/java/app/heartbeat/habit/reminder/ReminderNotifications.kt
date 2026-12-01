@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import app.heartbeat.core.Journey
 import app.heartbeat.habit.MainActivity
 import app.heartbeat.habit.R
 import app.heartbeat.habit.data.DataChangeListener
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The daily-reminder notification: channel, post, cancel. */
@@ -76,6 +78,8 @@ object ReminderNotifications {
             .setContentIntent(open)
             .addAction(R.drawable.ic_stat_heartbeat, "Log it", log)
             .setAutoCancel(true)
+            // "Today's beat" means nothing tomorrow: let it disappear at local midnight.
+            .setTimeoutAfter(Journey.millisUntilNextMidnight(ZonedDateTime.now(), slackMillis = 0L))
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

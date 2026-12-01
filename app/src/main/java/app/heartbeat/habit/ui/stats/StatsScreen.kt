@@ -99,7 +99,7 @@ fun StatsScreen(stats: Stats, habitName: String, onBack: () -> Unit) {
             // 4 · Done by weekday
             Text("Done by weekday", color = Accent.textSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
-            WeekdayChart(StatsFormat.weekdayBars(stats.byWeekday))
+            WeekdayChart(stats)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -143,10 +143,13 @@ private fun Figure(value: String, label: String, highlight: Boolean, modifier: M
 
 /** Seven small bars, Monday first. The best weekday is accent, others dim, no-data days a stub. */
 @Composable
-private fun WeekdayChart(bars: List<WeekdayBar>) {
+private fun WeekdayChart(stats: Stats) {
+    val bars: List<WeekdayBar> = StatsFormat.weekdayBars(stats.byWeekday)
     val description = bars.joinToString(", ") { bar ->
         val day = bar.day.getDisplayName(DayTextStyle.FULL, Locale.getDefault())
-        if (bar.hasData) "$day ${Math.round(bar.rate * 100)} percent" else "$day no data yet"
+        val s = stats.byWeekday[bar.day]
+        // Same rounding as the hit rate (StatsFormat.percent), so the spoken numbers match the screen.
+        if (bar.hasData && s != null) "$day ${StatsFormat.percent(s.done, s.total)}" else "$day no data yet"
     }
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
         Canvas(Modifier.fillMaxWidth().height(96.dp)) {

@@ -49,14 +49,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.heartbeat.core.BeatLog
 import app.heartbeat.core.DayKind
 import app.heartbeat.core.Heartbeat
@@ -93,7 +96,12 @@ fun OrbitScreen(
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
-    val reduced = remember(context) { animationsOff(context) }
+    // "Remove animations" can change while we are in the background: re-read it on every resume.
+    var reduced by remember(context) { mutableStateOf(animationsOff(context)) }
+    LifecycleResumeEffect(context) {
+        reduced = animationsOff(context)
+        onPauseOrDispose { }
+    }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -107,6 +115,9 @@ fun OrbitScreen(
     var fixTarget by remember { mutableStateOf<LocalDate?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val openStats by rememberUpdatedState(onOpenStats)
+    val latestLogged by rememberUpdatedState(state.todayLogged)
+    // When the last log tap happened (System.nanoTime), or -1: the button ignores taps for a moment after it.
+    val lastLogAt = remember { longArrayOf(-1L) }
 
     // Follow the data when it changes from outside (logged from the widget, undone, a new day).
     LaunchedEffect(state.todayLogged, state.today) {
@@ -130,14 +141,26 @@ fun OrbitScreen(
         }
     }
 
+    fun tapGuarded(): Boolean {
+        val at = lastLogAt[0]
+        return at >= 0L && System.nanoTime() - at < Timeline.TAP_GUARD_MS * 1_000_000L
+    }
+
+    /** End state after a check-in: settled only if the data really says today is logged. */
+    fun phaseFromState(): CheckInPhase = if (latestLogged) CheckInPhase.SETTLED else CheckInPhase.IDLE
+
     fun logToday() {
+        if (state.ring.isEmpty()) return
+        lastLogAt[0] = System.nanoTime()
         rollFrom = state.totalBeats
         onLogToday()
         runJob[0]?.cancel()
         if (reduced) {
-            phase = CheckInPhase.SETTLED
+            // No animation: jump to the end state. If the new state has not arrived yet this is IDLE,
+            // and the LaunchedEffect on state.todayLogged settles it as soon as it does.
+            phase = phaseFromState()
             runJob[0] = scope.launch {
-                timeline.snapTo(Timeline.END)
+                timeline.snapTo(if (phase == CheckInPhase.SETTLED) Timeline.END else 0f)
                 lubDub(haptic)
             }
             return
@@ -153,7 +176,8 @@ fun OrbitScreen(
                 targetValue = Timeline.END,
                 animationSpec = tween(durationMillis = (Timeline.END * 1000f).roundToInt(), easing = LinearEasing),
             )
-            phase = CheckInPhase.SETTLED
+            phase = phaseFromState()
+            if (phase == CheckInPhase.IDLE) timeline.snapTo(0f)
         }
     }
 
@@ -168,7 +192,9 @@ fun OrbitScreen(
     val landed = phase == CheckInPhase.SETTLED || (phase == CheckInPhase.RUNNING && pastLanding)
     // A pending today does not break the streak, so once logged it is one longer.
     val streakNow = if (state.todayLogged) state.currentStreak else state.currentStreak + 1
+    val notStarted = state.ring.isEmpty()
     val status = when {
+        notStarted -> "Your journey starts soon"
         landed -> "Full circle · streak $streakNow"
         phase == CheckInPhase.RUNNING -> "Going round…"
         else -> "Today is waiting"
@@ -199,7 +225,7 @@ fun OrbitScreen(
         val s = min(widthDp / REF_WIDTH, heightDp / REF_MIN_HEIGHT)
         val u = s * density
         val headerTop = 12f
-        val buttonHeight = max(48f, 58f * s)
+        val buttonHeight = max(52f, 58f * s)
         val buttonTop = heightDp - 20f - buttonHeight
         val cyDp = headerTop + (buttonTop - headerTop) * RING_Y
         val cxDp = widthDp / 2f
@@ -214,13 +240,26 @@ fun OrbitScreen(
             )
         }
         val paths = remember(geo) { OrbitPaths(geo) }
+        val pens = remember(u) { OrbitPens(u) }
         val currentGeo by rememberUpdatedState(geo)
         val description = ringDescription(state)
+        // One accessibility action per skipped day: "Mark Tue 3 Dec as done" opens the fix sheet.
+        val fixActions = remember(state.ring) {
+            state.ring.filter { it.kind == DayKind.SKIPPED }.map { day ->
+                CustomAccessibilityAction("Mark ${fixDayLabel(day.date)} as done") {
+                    fixTarget = day.date
+                    true
+                }
+            }
+        }
 
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = description }
+                .semantics {
+                    contentDescription = description
+                    customActions = fixActions
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { offset ->
                         val g = currentGeo
@@ -234,7 +273,7 @@ fun OrbitScreen(
                 t = timeline.value,
                 clock = loopClock.floatValue,
                 reduced = reduced,
-                u = u,
+                pens = pens,
                 stemFromY = buttonTop * density,
                 bright = bright,
             )
@@ -269,6 +308,16 @@ fun OrbitScreen(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
+                    .clickable(onClickLabel = "Open stats", role = Role.Button, onClick = onOpenStats)
+                    .semantics { contentDescription = "Stats" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(22.dp)) { drawStatsBars(Accent.textSecondary) }
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
                     .clickable(onClickLabel = "Open settings", role = Role.Button, onClick = onOpenSettings)
                     .semantics { contentDescription = "Settings" },
                 contentAlignment = Alignment.Center,
@@ -278,24 +327,26 @@ fun OrbitScreen(
         }
 
         // The big count in the middle of the ring.
-        val countSize = with(LocalDensity.current) { min(108f * s, 128f).dp.toSp() }
+        // 108 at the reference width, never below 96 or above 128 (dp-based so font scale cannot overflow the ring).
+        val countDp = min(108f * s, 128f).coerceAtLeast(96f)
+        val countSize = with(LocalDensity.current) { countDp.dp.toSp() }
         BeatCount(
             phase = phase,
             timeline = { timeline.value },
             total = state.totalBeats,
             rollFrom = rollFrom,
             countSize = countSize,
-            boxWidth = (230f * s).dp,
-            boxHeight = (100f * s).dp,
+            boxWidth = (countDp * 230f / 108f).dp,
+            boxHeight = (countDp * 100f / 108f).dp,
             status = status,
             statusColor = if (landed) Accent.accent else Accent.textSecondary,
             onClick = onOpenStats,
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (cyDp - 78f * s).dp),
+                .offset(y = (cyDp - 78f * countDp / 108f).dp),
         )
 
-        CheckInButton(
+        if (!notStarted) CheckInButton(
             phase = phase,
             timeline = { timeline.value },
             clock = { loopClock.floatValue },
@@ -303,7 +354,7 @@ fun OrbitScreen(
             u = u,
             height = buttonHeight.dp,
             onClick = {
-                when (phase) {
+                if (!tapGuarded()) when (phase) {
                     CheckInPhase.IDLE -> logToday()
                     CheckInPhase.SETTLED -> undoToday()
                     CheckInPhase.RUNNING -> Unit

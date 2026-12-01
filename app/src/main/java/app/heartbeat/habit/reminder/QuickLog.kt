@@ -12,7 +12,9 @@ object QuickLog {
         val app = context.applicationContext
         val repo = ServiceLocator.repository(app)
         val today = LocalDate.now()
-        if (repo.habit.first() != null) {
+        val habit = repo.habit.first()
+        // Same rule as MainViewModel.logToday: nothing to log before the journey starts.
+        if (habit != null && !today.isBefore(habit.startDate)) {
             repo.log(today, fixedLater = false)
         }
         ReminderNotifications.cancel(app)

@@ -21,9 +21,20 @@ object ReminderScheduler {
         val wm = WorkManager.getInstance(context.applicationContext)
         if (time == null) {
             wm.cancelUniqueWork(WORK_NAME)
+            ReminderNotifications.cancel(context.applicationContext) // also clear one that is showing
             return
         }
         enqueue(wm, ReminderMath.delayMillis(ZonedDateTime.now(), time), ExistingWorkPolicy.REPLACE)
+    }
+
+    /**
+     * Safety net from Application.onCreate: arm the reminder unless a run is already pending/running (KEEP).
+     * Covers a backup restore (the habit comes back, the WorkManager database does not) and a chain that
+     * ended because a run failed.
+     */
+    fun ensureScheduled(context: Context, time: LocalTime) {
+        val wm = WorkManager.getInstance(context.applicationContext)
+        enqueue(wm, ReminderMath.delayMillis(ZonedDateTime.now(), time), ExistingWorkPolicy.KEEP)
     }
 
     /**
