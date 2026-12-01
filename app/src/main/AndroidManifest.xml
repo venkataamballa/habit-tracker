@@ -2,10 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Permissions (reminder / widget developers add theirs here). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".HeartbeatApp"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Heartbeat">
 
@@ -19,8 +22,22 @@
         </activity>
 
         <!-- Reminder receivers go here. -->
+        <receiver
+            android:name=".reminder.LogTodayReceiver"
+            android:exported="false" />
 
         <!-- Widget receiver goes here. -->
+        <receiver
+            android:name=".widget.HeartbeatWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/heartbeat_widget_info" />
+        </receiver>
 
     </application>
 </manifest>

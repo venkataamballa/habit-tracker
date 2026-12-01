@@ -112,9 +112,13 @@ class MainViewModel(
 
     // ---- actions ----
 
+    /** Log today's beat. Ignored before the journey starts (such a log would never be drawn). */
     fun logToday() {
         val day = refreshToday()
-        viewModelScope.launch { repo.log(day, fixedLater = false) }
+        viewModelScope.launch {
+            val habit = repo.habit.first() ?: return@launch
+            if (!day.isBefore(habit.startDate)) repo.log(day, fixedLater = false)
+        }
     }
 
     /** Undo today's beat (allowed until midnight: after that "today" is a new day). */
