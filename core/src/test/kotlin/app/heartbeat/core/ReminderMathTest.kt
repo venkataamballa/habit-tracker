@@ -54,3 +54,24 @@ class ReminderMathTest {
         assertEquals(LocalTime.of(23, 0), ReminderMath.step(LocalTime.of(0, 0), -60))
     }
 }
+
+class ReminderRearmTest {
+    private val utc = java.time.ZoneId.of("UTC")
+    private fun at(d: Int, h: Int, min: Int) =
+        ZonedDateTime.of(LocalDateTime.of(2026, 12, d, h, min), utc)
+
+    @Test fun onTimeFiringRearmsForTomorrow() {
+        val now = at(1, 20, 0)
+        assertEquals(24L * 3_600_000, ReminderMath.delayAfterFiring(now, LocalTime.of(20, 0)))
+    }
+
+    @Test fun slightlyEarlyFiringDoesNotRepeatToday() {
+        val now = at(1, 19, 58)
+        assertEquals(at(2, 20, 0), now.plusNanos(ReminderMath.delayAfterFiring(now, LocalTime.of(20, 0)) * 1_000_000))
+    }
+
+    @Test fun lateFiringStillTargetsNextDay() {
+        val now = at(1, 23, 10)
+        assertEquals(at(2, 20, 0), now.plusNanos(ReminderMath.delayAfterFiring(now, LocalTime.of(20, 0)) * 1_000_000))
+    }
+}

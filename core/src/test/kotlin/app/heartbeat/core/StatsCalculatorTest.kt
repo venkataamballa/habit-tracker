@@ -330,7 +330,7 @@ class StatsCalculatorTest {
         assertEquals(400, s.currentStreak)
         assertEquals(400, s.bestStreak)
         assertEquals(1f, s.hitRate, eps)
-        assertEquals(400, s.dayNumber)
+        assertEquals(365, s.dayNumber) // capped at journeyLength
         assertEquals(0, s.daysLeft) // never negative
     }
 

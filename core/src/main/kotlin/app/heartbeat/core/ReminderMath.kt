@@ -23,6 +23,14 @@ object ReminderMath {
     fun delayMillis(now: ZonedDateTime, time: LocalTime): Long =
         Duration.between(now, nextOccurrence(now, time)).toMillis().coerceAtLeast(1L)
 
+    /**
+     * Guard used by the reminder worker when it re-arms itself: workers may run a little early or late,
+     * so the next reminder is the first occurrence of [time] at least [guardMinutes] after [now].
+     * This never schedules a second reminder for the same day.
+     */
+    fun delayAfterFiring(now: ZonedDateTime, time: LocalTime, guardMinutes: Long = 30): Long =
+        Duration.between(now, nextOccurrence(now.plusMinutes(guardMinutes), time)).toMillis().coerceAtLeast(1L)
+
     /** "20:00", "07:05". */
     fun formatTime(time: LocalTime?): String =
         if (time == null) "No reminder" else "%02d:%02d".format(time.hour, time.minute)
