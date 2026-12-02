@@ -30,11 +30,15 @@ internal class OrbitPaths(val geo: OrbitGeometry) {
     /** Faint track over the days still to come (ring not closed yet). */
     val upcoming: Path = polylinePath(geo.upcoming.points)
 
-    /** The resting-pulse blip, centred on 6 o'clock (rotated into place while drawing). */
-    val restingBlip: Path? = geo.resting?.let { polylinePath(it.localBlip.points) }
     val full: Path = polylinePath(geo.full.points)
 
     /** Beats of the GLOW and ECHO tiers (30+), drawn brighter with a glow. */
+    /** Revived (CPR) days: small beats drawn in the CPR colour. */
+    val revived: Path = Path().apply { for (b in geo.revived) addPolyline(b.line.points) }
+
+    /** Flat line from yesterday's miss into today's slot, for the FLATLINE heart. */
+    val flatlineLead: Path? = geo.flatlineLead?.let { polylinePath(it.points) }
+
     val glowBeats: List<Pair<BeatShape, Path>> = geo.beats
         .filter { it.day.tier == Tier.GLOW || it.day.tier == Tier.ECHO }
         .map { it to polylinePath(it.line.points) }
@@ -59,6 +63,7 @@ internal class OrbitPaths(val geo: OrbitGeometry) {
     private val todayScratch: Path = Path()
     private val historyBuf = FloatArray(geo.history.points.size + 4)
     private val fullBuf = FloatArray(geo.full.points.size + 4)
+    private val upcomingBuf = FloatArray(geo.upcoming.points.size + 4)
     private val todayBuf = FloatArray((geo.today?.localBeat?.points?.size ?: 0) + 4)
 
     /** Visible history from its start up to [upTo] (fraction of length). */
@@ -75,6 +80,13 @@ internal class OrbitPaths(val geo: OrbitGeometry) {
     fun historySegment(from: Float, to: Float): Path {
         segScratch.reset()
         segScratch.addPolyline(historyBuf, geo.history.segmentInto(from, to, historyBuf))
+        return segScratch
+    }
+
+    /** [from]..[to] of the upcoming track. */
+    fun upcomingSegment(from: Float, to: Float): Path {
+        segScratch.reset()
+        segScratch.addPolyline(upcomingBuf, geo.upcoming.segmentInto(from, to, upcomingBuf))
         return segScratch
     }
 
@@ -117,6 +129,8 @@ internal class OrbitPens(val u: Float) {
     val glow34 = Glow(3.4f, u)
     val glow20 = Glow(2f, u)
     val track = line(2f * u)
+    val flatline = line(2f * u)
+    val shockWidth = 1.4f * u
     val marker = Stroke(width = 1.4f * u)
     val giveGlow = Stroke(width = 16f * u)
     val give1 = Stroke(width = 2.5f * u)
@@ -184,6 +198,7 @@ private fun DrawScope.glowPath(
  * @param pens strokes for the current scale (pens.u = pixels per reference unit of the 390-wide frame).
  * @param stemFromY y of the button top, where the stem starts.
  * @param bright the whole ring glows brighter (streak of 30+).
+ * @param flatlined the heart has flatlined (yesterday missed, today waiting): yesterday's miss runs flat into today.
  */
 internal fun DrawScope.drawOrbit(
     paths: OrbitPaths,
@@ -194,6 +209,7 @@ internal fun DrawScope.drawOrbit(
     pens: OrbitPens,
     stemFromY: Float,
     bright: Boolean,
+    flatlined: Boolean = false,
 ) {
     val u = pens.u
     val geo = paths.geo
@@ -307,18 +323,31 @@ internal fun DrawScope.drawOrbit(
             }
         }
 
-        // Resting pulse: a low blip travels over the upcoming days to today's slot ("your beat goes here").
-        val rest = geo.resting
-        val restPath = paths.restingBlip
-        if (idle && !reduced && rest != null && restPath != null) {
+        // Resting pulse: a soft light travels back along the upcoming days to today's slot, with a tiny
+        // upright (radial) tick at its head, like a mini beat: "your beat goes here".
+        if (idle && !reduced && geo.resting != null && !geo.upcoming.isEmpty) {
             val c = Timeline.loop(clock, Timeline.RESTING_LOOP) * Timeline.RESTING_LOOP
             if (c < Timeline.RESTING_TRAVEL) {
                 val p = c / Timeline.RESTING_TRAVEL
-                val deg = rest.fromDegrees + (rest.toDegrees - rest.fromDegrees) * Timeline.EASE_IN_OUT.transform(p)
                 val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
-                withTransform({ rotate(deg, ringCentre) }) {
-                    glowPath(restPath, Accent.accent, Accent.accent, pens.glow20, alpha = a)
-                }
+                // Head goes from the far end of the track (fraction 1) to today's slot (fraction 0).
+                val head = 1f - Timeline.EASE_IN_OUT.transform(p)
+                val window = (18f * u / geo.upcoming.length).coerceAtMost(0.5f)
+                glowPath(paths.upcomingSegment(head, head + window), Accent.accent, Accent.accent, pens.glow20, alpha = a)
+                val startAngle = geo.days.size * geo.slotAngle
+                val t = startAngle + head * (2.0 * Math.PI - startAngle)
+                val sinT = kotlin.math.sin(t).toFloat()
+                val cosT = kotlin.math.cos(t).toFloat()
+                val r0 = geo.radius
+                val r1 = geo.radius + 6f * u
+                drawLine(
+                    Accent.highlight,
+                    start = Offset(geo.cx - r0 * sinT, geo.cy + r0 * cosT),
+                    end = Offset(geo.cx - r1 * sinT, geo.cy + r1 * cosT),
+                    strokeWidth = 2f * u,
+                    cap = StrokeCap.Round,
+                    alpha = a,
+                )
             }
         }
 
@@ -332,6 +361,23 @@ internal fun DrawScope.drawOrbit(
                 glowPath(path, Accent.highlight, Accent.accent, pens.glow24, glowStrength = 1.4f)
             } else {
                 drawPath(path, Accent.dim, alpha = 0.18f, style = pens.glowTierDim)
+            }
+        }
+
+        // Flatlined heart: yesterday's miss continues as a calm flat line into today's slot.
+        val lead = paths.flatlineLead
+        if (flatlined && idle && lead != null) {
+            drawPath(lead, Accent.skipped, alpha = 0.45f, style = pens.flatline)
+        }
+
+        // Revived (CPR) days: a small beat in the CPR colour with a tiny "+" shock mark.
+        if (geo.revived.isNotEmpty()) {
+            glowPath(paths.revived, Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.9f, glowStrength = 0.8f)
+            val arm = 2.6f * u
+            for (m in geo.shockMarks) {
+                val c = Offset(m.at.x, m.at.y)
+                drawLine(Accent.highlight2, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), strokeWidth = pens.shockWidth, cap = StrokeCap.Round)
+                drawLine(Accent.highlight2, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), strokeWidth = pens.shockWidth, cap = StrokeCap.Round)
             }
         }
 
@@ -446,10 +492,15 @@ internal fun DrawScope.drawOrbit(
         val p = if (reduced) 0.5f else Timeline.loop(clock, Timeline.PEAK_LOOP)
         val sc = Timeline.peakScale.at(p)
         val a = Timeline.peakAlpha.at(p).coerceIn(0f, 1f)
+        // A halo just beyond the tip (not on it), so the beat itself stays readable.
+        val dx = today.peak.x - geo.cx
+        val dy = today.peak.y - geo.cy
+        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+        val gap = 8f * u
         drawCircle(
             Accent.highlight2,
-            radius = 7f * u * sc,
-            center = Offset(today.peak.x, today.peak.y),
+            radius = 5f * u * sc,
+            center = Offset(today.peak.x + dx / len * gap, today.peak.y + dy / len * gap),
             alpha = a,
             style = pens.peak,
         )

@@ -61,6 +61,14 @@ internal object Timeline {
     const val PATROL_DELAY = 0.6f
     const val PEAK_LOOP = 2.0f
 
+    /** Header heart beating softly with the idle lub-dub rhythm (scale, on the LUB_LOOP). */
+    val heartBeat = Keys(0f to 1f, 0.08f to 1.12f, 0.16f to 1f, 0.25f to 1.07f, 0.36f to 1f, 1f to 1f, easing = EASE_IN_OUT)
+
+    /** CPR earned on this check-in: a brief flash on the header heart as the beat lands; the new dot fills. */
+    const val CPR_FLASH_AT = 2.6f
+    const val CPR_FLASH_DUR = 0.8f
+    val cprFlash = Keys(0f to 0f, 0.2f to 1f, 1f to 0f, easing = EASE_OUT)
+
     /** Resting pulse while today waits: travel to today's slot, ping there, rest. */
     const val RESTING_LOOP = 4.4f
     const val RESTING_TRAVEL = 2.9f

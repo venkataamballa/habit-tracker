@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.heartbeat.core.BeatLog
 import app.heartbeat.core.DayKind
+import app.heartbeat.core.HeartRules
+import app.heartbeat.core.HeartState
 import app.heartbeat.core.Heartbeat
 import app.heartbeat.core.OrbitGeometry
 import app.heartbeat.core.StatsCalculator
@@ -78,8 +80,18 @@ import kotlin.math.roundToInt
 private const val REF_WIDTH = 390f
 private const val REF_MIN_HEIGHT = 760f
 
-/** Ring centre sits this far between the header top and the button top (404 between 44 and 730). */
-private const val RING_Y = (404f - 44f) / (730f - 44f)
+/**
+ * Ring centre sits this far between the header top and the button top. The prototype's 404 between 44 and
+ * 730 (0.525) left a lot of empty space above the ring on real phones, so it sits a bit higher.
+ */
+private const val RING_Y = 0.47f
+
+/**
+ * Full spike height in reference units. The prototype's 54 was tuned for 18 slots; with 30 slots that
+ * made a spiky sun with overlapping neighbours, so it is scaled by 18/30 (32.4), rounded up a little for
+ * readability. Ring radius + amplitude + glow stays well inside the 195-unit half width.
+ */
+private const val AMPLITUDE = 34f
 
 /**
  * Orbit home: the heartbeat ring, the big count and the check-in button.
@@ -94,6 +106,8 @@ fun OrbitScreen(
     onUndoFix: (LocalDate) -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
+    onReviveDay: (LocalDate) -> Unit = {},
+    onUndoRevive: (LocalDate) -> Unit = {},
 ) {
     val context = LocalContext.current
     // "Remove animations" can change while we are in the background: re-read it on every resume.
@@ -181,6 +195,24 @@ fun OrbitScreen(
         }
     }
 
+    /** Runs [action] now, then offers Undo on a snackbar. */
+    fun withUndo(message: String, action: () -> Unit, undo: () -> Unit) {
+        action()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) undo()
+        }
+    }
+
+    fun markDayDone(date: LocalDate) = withUndo("Beat added", { onFixDay(date) }, { onUndoFix(date) })
+
+    fun reviveDay(date: LocalDate) = withUndo("Heart revived", { onReviveDay(date) }, { onUndoRevive(date) })
+
     fun undoToday() {
         runJob[0]?.cancel()
         phase = CheckInPhase.IDLE
@@ -195,10 +227,11 @@ fun OrbitScreen(
     val notStarted = state.ring.isEmpty()
     val status = when {
         notStarted -> "Your journey starts soon"
-        landed -> "Full circle · streak $streakNow"
+        landed -> "Heart beating · streak $streakNow"
         phase == CheckInPhase.RUNNING -> "Going round…"
         state.totalBeats == 0 -> "Your first beat is waiting"
-        else -> "Today is waiting"
+        state.heart.state == HeartState.FLATLINE -> "Flatlined · one beat brings it back"
+        else -> "Today\u2019s beat keeps it alive"
     }
     val bright = (if (phase == CheckInPhase.IDLE) state.currentStreak else streakNow) >= 30
 
@@ -237,7 +270,7 @@ fun OrbitScreen(
                 cx = cxDp * density,
                 cy = cyDp * density,
                 radius = 130f * u,
-                amplitude = 54f * u,
+                amplitude = AMPLITUDE * u,
                 beatScale = state.beatScale,
             )
         }
@@ -245,12 +278,20 @@ fun OrbitScreen(
         val pens = remember(u) { OrbitPens(u) }
         val currentGeo by rememberUpdatedState(geo)
         val description = ringDescription(state)
-        // One accessibility action per skipped day: "Mark Tue 3 Dec as done" opens the fix sheet.
-        val fixActions = remember(state.ring) {
-            state.ring.filter { it.kind == DayKind.SKIPPED }.map { day ->
-                CustomAccessibilityAction("Mark ${fixDayLabel(day.date)} as done") {
+        // Accessibility, per skipped day: "Mark Tue 3 Dec as done" opens the sheet (both choices);
+        // "Revive Tue 3 Dec with CPR" (only with a CPR banked) revives it directly, with an Undo snackbar.
+        val cprLeft = state.heart.cprAvailable
+        val fixActions = remember(state.ring, cprLeft) {
+            state.ring.filter { it.kind == DayKind.SKIPPED }.flatMap { day ->
+                val label = fixDayLabel(day.date)
+                val mark = CustomAccessibilityAction("Mark $label as done") {
                     fixTarget = day.date
                     true
+                }
+                if (cprLeft > 0) {
+                    listOf(mark, CustomAccessibilityAction("Revive $label with CPR") { reviveDay(day.date); true })
+                } else {
+                    listOf(mark)
                 }
             }
         }
@@ -278,6 +319,7 @@ fun OrbitScreen(
                 pens = pens,
                 stemFromY = buttonTop * density,
                 bright = bright,
+                flatlined = state.heart.state == HeartState.FLATLINE,
             )
         }
 
@@ -289,6 +331,14 @@ fun OrbitScreen(
                 .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            HeartGlyph(
+                heart = state.heart,
+                phase = phase,
+                timeline = { timeline.value },
+                clock = { loopClock.floatValue },
+                reduced = reduced,
+                modifier = Modifier.padding(end = 10.dp),
+            )
             Text(
                 text = state.habitName,
                 color = Accent.text,
@@ -388,18 +438,9 @@ fun OrbitScreen(
         key(date) {
             FixDaySheet(
                 date = date,
-                onConfirm = {
-                    onFixDay(date)
-                    scope.launch {
-                        snackbar.currentSnackbarData?.dismiss()
-                        val result = snackbar.showSnackbar(
-                            message = "Beat added",
-                            actionLabel = "Undo",
-                            duration = SnackbarDuration.Short,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) onUndoFix(date)
-                    }
-                },
+                cprLeft = state.heart.cprAvailable,
+                onMarkDone = { markDayDone(date) },
+                onRevive = { reviveDay(date) },
                 onDismiss = { fixTarget = null },
             )
         }
@@ -423,9 +464,11 @@ private fun animationsOff(context: Context): Boolean = try {
 private fun ringDescription(state: OrbitUiState): String {
     val beats = state.ring.count { it.kind == DayKind.BEAT }
     val skipped = state.ring.count { it.kind == DayKind.SKIPPED }
+    val revived = state.ring.count { it.kind == DayKind.REVIVED }
     val today = if (state.todayLogged) "today is logged" else "today is waiting"
-    return "Heartbeat ring for the last ${state.ring.size} days: $beats beats, $skipped skipped, $today. " +
-        "Tap a skipped day to mark it done."
+    val revivedText = if (revived > 0) ", $revived revived" else ""
+    return "Heartbeat ring for the last ${state.ring.size} days: $beats beats, $skipped skipped$revivedText, $today. " +
+        "Tap a skipped day to mark it done or revive it."
 }
 
 // ---------------------------------------------------------------- previews
@@ -435,13 +478,14 @@ private fun previewState(
     todayLogged: Boolean,
     fixed: Set<Int> = emptySet(),
     beatScale: Float = 1f,
+    revived: Set<Int> = emptySet(),
 ): OrbitUiState {
     val today = LocalDate.of(2026, 12, 1)
     val start = today.minusDays(pattern.length.toLong())
     val logs = ArrayList<BeatLog>()
     pattern.forEachIndexed { i, c -> if (c == 'G') logs += BeatLog(start.plusDays(i.toLong()), i in fixed) }
     if (todayLogged) logs += BeatLog(today)
-    val days = Heartbeat.days(start, logs, today)
+    val days = Heartbeat.days(start, logs, today, revived = revived.map { start.plusDays(it.toLong()) }.toSet())
     val stats = StatsCalculator.compute(days)
     return OrbitUiState(
         habitName = "Read 20 pages",
@@ -453,7 +497,20 @@ private fun previewState(
         todayLogged = stats.todayLogged,
         today = today,
         beatScale = beatScale,
+        heart = HeartRules.status(days),
     )
+}
+
+@Preview(name = "Orbit · flatlined, 2 CPRs, a revived day", widthDp = 390, heightDp = 800)
+@Composable
+private fun OrbitFlatlinePreview() {
+    Box(Modifier.fillMaxSize().background(Accent.background)) {
+        // 21 beats earn 3 CPRs, day 22 revived (2 left), two more beats, yesterday missed: flatlined.
+        OrbitScreen(
+            state = previewState("G".repeat(21) + "RGGR", todayLogged = false, revived = setOf(21)),
+            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
+        )
+    }
 }
 
 @Preview(name = "Orbit · day 1, first beat waiting", widthDp = 390, heightDp = 800)

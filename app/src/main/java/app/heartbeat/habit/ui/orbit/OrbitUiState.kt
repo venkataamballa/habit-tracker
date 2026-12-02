@@ -1,6 +1,8 @@
 package app.heartbeat.habit.ui.orbit
 
 import app.heartbeat.core.Day
+import app.heartbeat.core.HeartState
+import app.heartbeat.core.HeartStatus
 import java.time.LocalDate
 
 /** Everything the Orbit screen draws. Built by MainViewModel from Heartbeat / StatsCalculator. */
@@ -18,4 +20,6 @@ data class OrbitUiState(
     val today: LocalDate,
     /** How pronounced the heartbeat spikes are, 0.25..1 of full amplitude. Set in Settings. */
     val beatScale: Float = 1f,
+    /** Heart state and CPR bank (docs/HEART.md), from core HeartRules.status. Default keeps previews compiling. */
+    val heart: HeartStatus = HeartStatus(HeartState.WAITING, 0, 7, false),
 )

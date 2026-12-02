@@ -71,6 +71,8 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                 onUndoToday = viewModel::undoToday,
                                 onFixDay = viewModel::fixDay,
                                 onUndoFix = viewModel::undoFix,
+                                onReviveDay = viewModel::reviveDay,
+                                onUndoRevive = viewModel::unrevive,
                                 onOpenStats = { viewModel.navigate(Screen.Stats) },
                                 onOpenSettings = { viewModel.navigate(Screen.Settings) },
                             )

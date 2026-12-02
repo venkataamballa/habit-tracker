@@ -12,6 +12,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.heartbeat.core.BeatLog
+import app.heartbeat.core.HeartRules
 import app.heartbeat.core.Heartbeat
 import app.heartbeat.core.StatsCalculator
 import app.heartbeat.habit.HeartbeatApp
@@ -80,6 +81,16 @@ class AppSmokeTest {
     @Test fun orbit_day45_glow() = shot("orbit-day45", orbit(start = today.minusDays(44), logged = (1L..44L).map { today.minusDays(it) }))
     @Test fun orbit_day120_echo_low() = shot("orbit-day120-scale25", orbit(start = today.minusDays(119), logged = (0L..119L).map { today.minusDays(it) }, scale = 0.25f))
 
+    /** 21 beats earn 3 CPRs, day 22 revived (2 left), two more beats, yesterday missed: FLATLINE. */
+    @Test fun orbit_flatline_cpr_revived() = shot(
+        "orbit-flatline-cpr",
+        orbit(
+            start = today.minusDays(25),
+            logged = pattern(26, "G".repeat(21) + "RGGR-"),
+            revived = setOf(today.minusDays(4)),
+        ),
+    )
+
     @Test fun firstRun() = shot("first-run") { FirstRunScreen(onDone = {}) }
 
     @Test
@@ -99,8 +110,13 @@ class AppSmokeTest {
     private fun pattern(n: Int, p: String): List<LocalDate> =
         (0 until n).filter { p[it] == 'G' }.map { today.minusDays((n - 1 - it).toLong()) }
 
-    private fun orbit(start: LocalDate, logged: List<LocalDate>, scale: Float = 1f): @Composable () -> Unit = {
-        val days = Heartbeat.days(start, logged.map { BeatLog(it) }, today)
+    private fun orbit(
+        start: LocalDate,
+        logged: List<LocalDate>,
+        scale: Float = 1f,
+        revived: Set<LocalDate> = emptySet(),
+    ): @Composable () -> Unit = {
+        val days = Heartbeat.days(start, logged.map { BeatLog(it) }, today, revived)
         val stats = StatsCalculator.compute(days)
         OrbitScreen(
             state = OrbitUiState(
@@ -113,6 +129,7 @@ class AppSmokeTest {
                 todayLogged = stats.todayLogged,
                 today = today,
                 beatScale = scale,
+                heart = HeartRules.status(days),
             ),
             onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
         )
