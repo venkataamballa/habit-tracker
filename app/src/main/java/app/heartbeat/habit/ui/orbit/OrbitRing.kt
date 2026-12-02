@@ -326,12 +326,11 @@ internal fun DrawScope.drawOrbit(
         // Resting pulse: a soft light travels back along the upcoming days to today's slot, with a tiny
         // upright (radial) tick at its head, like a mini beat: "your beat goes here".
         if (idle && !reduced && geo.resting != null && !geo.upcoming.isEmpty) {
-            val c = Timeline.loop(clock, Timeline.RESTING_LOOP) * Timeline.RESTING_LOOP
-            if (c < Timeline.RESTING_TRAVEL) {
-                val p = c / Timeline.RESTING_TRAVEL
+            run {
+                val p = Timeline.loop(clock, Timeline.RESTING_LOOP)
                 val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
                 // Head goes from the far end of the track (fraction 1) to today's slot (fraction 0).
-                val head = 1f - Timeline.EASE_IN_OUT.transform(p)
+                val head = 1f - p
                 val window = (18f * u / geo.upcoming.length).coerceAtMost(0.5f)
                 glowPath(paths.upcomingSegment(head, head + window), Accent.accent, Accent.accent, pens.glow20, alpha = a)
                 val startAngle = geo.days.size * geo.slotAngle
@@ -471,8 +470,8 @@ internal fun DrawScope.drawOrbit(
         val dot = Offset(today.pendingDot.x, today.pendingDot.y)
         drawCircle(Accent.accent, radius = 11f * u, center = dot, alpha = 0.08f)
         if (!reduced && geo.resting != null) {
-            val c = Timeline.loop(clock, Timeline.RESTING_LOOP) * Timeline.RESTING_LOOP - Timeline.RESTING_TRAVEL
-            if (c in 0f..Timeline.RESTING_PING) {
+            val c = Timeline.restingPing(clock)
+            if (c != null) {
                 val p = c / Timeline.RESTING_PING
                 drawCircle(
                     Accent.accent,
