@@ -35,6 +35,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.heartbeat.core.BeatLog
 import app.heartbeat.core.DayKind
+import app.heartbeat.core.HeartState
 import app.heartbeat.core.Journey
 import app.heartbeat.habit.MainActivity
 import app.heartbeat.habit.data.Habit
@@ -58,6 +59,8 @@ internal data class WidgetState(
     val todayLogged: Boolean,
     val ringBeats: Int,
     val ring: Bitmap,
+    /** Heart FLATLINE (yesterday skipped, today pending): dim count, "Tap to revive". */
+    val flatline: Boolean = false,
 )
 
 /**
@@ -72,8 +75,8 @@ class HeartbeatWidget : GlanceAppWidget() {
         val prefs = ServiceLocator.prefs(app)
         val ringPx = (RING_DP * app.resources.displayMetrics.density).roundToInt()
         val states: Flow<WidgetState> =
-            combine(repo.habit, repo.logs, today(), prefs.beatScale) { habit, logs, day, scale ->
-                build(habit, logs, day, ringPx, scale)
+            combine(repo.habit, repo.logs, today(), prefs.beatScale, prefs.revivedDays) { habit, logs, day, scale, revived ->
+                build(habit, logs, day, ringPx, scale, revived)
             }
                 .flowOn(Dispatchers.Default)
         val initial = states.first()
@@ -83,17 +86,25 @@ class HeartbeatWidget : GlanceAppWidget() {
         }
     }
 
-    private fun build(habit: Habit?, logs: List<BeatLog>, today: LocalDate, ringPx: Int, beatScale: Float): WidgetState {
+    private fun build(
+        habit: Habit?,
+        logs: List<BeatLog>,
+        today: LocalDate,
+        ringPx: Int,
+        beatScale: Float,
+        revived: Set<LocalDate>,
+    ): WidgetState {
         if (habit == null) {
             return WidgetState(false, 0, false, 0, WidgetRenderer.ring(emptyList(), ringPx, beatScale))
         }
-        val snap = Journey.snapshot(habit.startDate, logs, today)
+        val snap = Journey.snapshot(habit.startDate, logs, today, revived = revived)
         return WidgetState(
             hasHabit = true,
             totalBeats = snap.stats.totalBeats,
             todayLogged = snap.stats.todayLogged,
             ringBeats = snap.ring.count { it.kind == DayKind.BEAT },
             ring = WidgetRenderer.ring(snap.ring, ringPx, beatScale),
+            flatline = snap.heart.state == HeartState.FLATLINE,
         )
     }
 
@@ -138,6 +149,7 @@ private fun WidgetContent(state: WidgetState) {
     val status = when {
         !state.hasHabit -> "Set up"
         state.todayLogged -> "Beat logged"
+        state.flatline -> "Tap to revive"
         else -> "Tap to log"
     }
 
@@ -159,7 +171,13 @@ private fun WidgetContent(state: WidgetState) {
             Text(
                 text = if (state.hasHabit) state.totalBeats.toString() else "–",
                 style = TextStyle(
-                    color = ColorProvider(if (state.todayLogged) Accent.accent else Accent.text),
+                    color = ColorProvider(
+                        when {
+                            state.todayLogged -> Accent.accent
+                            state.flatline -> Accent.textSecondary
+                            else -> Accent.text
+                        },
+                    ),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -168,7 +186,13 @@ private fun WidgetContent(state: WidgetState) {
         Text(
             text = status,
             style = TextStyle(
-                color = ColorProvider(if (state.todayLogged) Accent.accent else Accent.textSecondary),
+                color = ColorProvider(
+                    when {
+                        state.todayLogged -> Accent.accent
+                        state.flatline -> Accent.skipped
+                        else -> Accent.textSecondary
+                    },
+                ),
                 fontSize = 12.sp,
             ),
             maxLines = 1,

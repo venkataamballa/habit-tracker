@@ -36,6 +36,7 @@ object WidgetRenderer {
         val beat = stroke(Accent.accent.toArgb(), s * 0.020f)
         val glow = stroke(Accent.highlight.toArgb(), s * 0.020f)
         val skipped = stroke(Accent.skipped.toArgb(), s * 0.016f)
+        val revived = stroke(Accent.highlight.toArgb(), s * 0.016f) // CPR colour (docs/HEART.md); drawn small
         val pending = stroke(Accent.lineStrong.toArgb(), s * 0.012f).apply {
             pathEffect = DashPathEffect(floatArrayOf(s * 0.012f, s * 0.018f), 0f)
         }
@@ -48,6 +49,7 @@ object WidgetRenderer {
                 }
                 MiniRing.Kind.SKIPPED -> skipped
                 MiniRing.Kind.PENDING_SLOT -> pending
+                MiniRing.Kind.REVIVED -> revived
             }
             canvas.drawPath(path(st.points), paint)
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.heartbeat.core.HeartRules
 import app.heartbeat.core.Heartbeat
 import app.heartbeat.core.Journey
 import app.heartbeat.core.Stats
@@ -58,11 +59,11 @@ class MainViewModel(
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
     val uiState: StateFlow<MainUiState> =
-        combine(repo.habit, repo.logs, today, prefs.beatScale) { habit, logs, day, beatScale ->
+        combine(repo.habit, repo.logs, today, prefs.beatScale, prefs.revivedDays) { habit, logs, day, beatScale, revived ->
             if (habit == null) {
                 MainUiState.FirstRun
             } else {
-                val snap = Journey.snapshot(habit.startDate, logs, day)
+                val snap = Journey.snapshot(habit.startDate, logs, day, revived = revived)
                 val stats = snap.stats
                 MainUiState.Ready(
                     habit = habit,
@@ -76,6 +77,7 @@ class MainViewModel(
                         todayLogged = stats.todayLogged,
                         today = day,
                         beatScale = beatScale,
+                        heart = snap.heart,
                     ),
                     stats = stats,
                 )
@@ -158,6 +160,21 @@ class MainViewModel(
         }
     }
 
+    /** Spend a CPR on a missed past day (docs/HEART.md). Ignored unless core HeartRules.canRevive allows it. */
+    fun reviveDay(date: LocalDate) {
+        val day = refreshToday()
+        viewModelScope.launch {
+            val habit = repo.habit.first() ?: return@launch
+            val days = Heartbeat.days(habit.startDate, repo.logs.first(), day, prefs.revivedDays.first())
+            if (HeartRules.canRevive(date, days)) prefs.revive(date)
+        }
+    }
+
+    /** Undo a revive (snackbar "Undo"): the CPR goes back to the bank. */
+    fun unrevive(date: LocalDate) {
+        viewModelScope.launch { prefs.unrevive(date) }
+    }
+
     /** Beat strength from the Settings slider; persisted immediately (no Save needed). */
     fun setBeatScale(scale: Float) {
         viewModelScope.launch { prefs.setBeatScale(scale) }
@@ -167,6 +184,7 @@ class MainViewModel(
     fun restart() {
         val day = refreshToday()
         viewModelScope.launch {
+            prefs.clearRevived()
             repo.restart(day)
             _screen.value = Screen.Orbit
         }

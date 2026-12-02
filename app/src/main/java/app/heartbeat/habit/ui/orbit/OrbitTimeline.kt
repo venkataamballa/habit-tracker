@@ -61,12 +61,32 @@ internal object Timeline {
     const val PATROL_DELAY = 0.6f
     const val PEAK_LOOP = 2.0f
 
-    /** Resting pulse while today waits: travel to today's slot, ping there, rest. */
-    const val RESTING_LOOP = 4.4f
-    const val RESTING_TRAVEL = 2.9f
+    /** Header heart beating softly with the idle lub-dub rhythm (scale, on the LUB_LOOP). */
+    val heartBeat = Keys(0f to 1f, 0.08f to 1.12f, 0.16f to 1f, 0.25f to 1.07f, 0.36f to 1f, 1f to 1f, easing = EASE_IN_OUT)
+
+    /** CPR earned on this check-in: a brief flash on the header heart as the beat lands; the new dot fills. */
+    const val CPR_FLASH_AT = 2.6f
+    const val CPR_FLASH_DUR = 0.8f
+    val cprFlash = Keys(0f to 0f, 0.2f to 1f, 1f to 0f, easing = EASE_OUT)
+
+    /**
+     * Resting pulse while today waits: a light flows at a steady pace along the upcoming days to today's
+     * slot and pings there; the next pass starts as the ping spreads, so the loop never goes dark.
+     * (No rest gap and no ease-in/out on the position: those read as the pulse stalling, vanishing and
+     * popping back.)
+     */
+    const val RESTING_LOOP = 3.6f
+    const val RESTING_TRAVEL = RESTING_LOOP
     const val RESTING_PING = 0.9f
     const val RESTING_ALPHA = 0.6f
-    val restingAlpha = Keys(0f to 0f, 0.12f to 1f, 0.85f to 1f, 1f to 0f, easing = EASE_IN_OUT)
+    val restingAlpha = Keys(0f to 0f, 0.1f to 1f, 0.9f to 1f, 1f to 0f, easing = LinearEasing)
+
+    /** Seconds into the current ping (it starts as each pass reaches today's slot), or null between pings. */
+    fun restingPing(clock: Float): Float? {
+        if (clock < RESTING_TRAVEL) return null
+        val c = loop(clock - RESTING_TRAVEL, RESTING_LOOP) * RESTING_LOOP
+        return if (c <= RESTING_PING) c else null
+    }
     val pingRadius = Keys(0f to 4f, 1f to 16f, easing = EASE_OUT)
     val pingAlpha = Keys(0f to 0.45f, 1f to 0f, easing = EASE_OUT)
 

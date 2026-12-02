@@ -43,6 +43,12 @@ object ServiceLocator {
             prefs ?: DataStoreHeartbeatPrefs(context.applicationContext).also { prefs = it }
         }
 
+    /** Tests only: forget cached instances so each Robolectric test gets a fresh app. */
+    fun resetForTests() {
+        synchronized(this) { repo = null; prefs = null }
+        listeners.clear()
+    }
+
     /** Notify every registered listener. Safe to call from any thread. */
     fun onDataChanged(context: Context) {
         val app = context.applicationContext

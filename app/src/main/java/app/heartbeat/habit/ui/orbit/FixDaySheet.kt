@@ -2,6 +2,7 @@ package app.heartbeat.habit.ui.orbit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,19 +35,23 @@ private val FIX_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM
 internal fun fixDayLabel(date: LocalDate): String = date.format(FIX_DATE)
 
 /**
- * "Mark Tue 3 Dec as done?" with Mark done / Cancel. [onConfirm] runs after the sheet has slid away;
- * [onDismiss] runs whenever the sheet is gone (after confirm too), so the caller can forget the date.
+ * A skipped day: "Tue 3 Dec was missed" with two ways back. "I did it · mark done" (forgot to log: the
+ * existing fix) and "Use CPR to revive (N left)" (really missed: a banked CPR bridges the streak). With no
+ * CPR banked the second choice is disabled and says how to earn one. The chosen action runs after the sheet
+ * has slid away; [onDismiss] runs whenever the sheet is gone (after a choice too).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FixDaySheet(
     date: LocalDate,
-    onConfirm: () -> Unit,
+    cprLeft: Int,
+    onMarkDone: () -> Unit,
+    onRevive: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // Ignore a second tap while the sheet slides away (no double fix).
+    // Ignore a second tap while the sheet slides away (no double fix / double CPR).
     val closing = remember { mutableStateOf(false) }
 
     fun closeThen(action: () -> Unit) {
@@ -71,22 +76,54 @@ internal fun FixDaySheet(
                 .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
         ) {
             Text(
-                text = "Mark ${fixDayLabel(date)} as done?",
+                text = "${fixDayLabel(date)} was missed",
                 color = Accent.text,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "It becomes a beat with a small dot, so the record stays honest.",
+                text = "Did it but forgot to log? Mark it done. Really missed it? A CPR keeps the streak alive.",
                 color = Accent.textSecondary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            Button(
+                onClick = { closeThen(onMarkDone) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent.accent,
+                    contentColor = Accent.onAccent,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text("I did it \u00b7 mark done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            val canRevive = cprLeft > 0
+            OutlinedButton(
+                onClick = { closeThen(onRevive) },
+                enabled = canRevive,
+                border = BorderStroke(1.dp, if (canRevive) Accent.highlight else Accent.line),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = Accent.highlight,
+                    disabledContentColor = Accent.textSecondary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = if (canRevive) "Use CPR to revive ($cprLeft left)" else "Earn one with a 7-day streak",
+                    fontSize = 15.sp,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(
                     onClick = { closeThen {} },
@@ -94,16 +131,6 @@ internal fun FixDaySheet(
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text("Cancel", fontSize = 15.sp)
-                }
-                Button(
-                    onClick = { closeThen(onConfirm) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Accent.accent,
-                        contentColor = Accent.onAccent,
-                    ),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("Mark done", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
