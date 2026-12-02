@@ -68,7 +68,8 @@ jobs:
           BR="${GITHUB_REF_NAME//\//-}"
           TAG="poc-${BR}"
           cp app/build/outputs/apk/debug/app-debug.apk heartbeat-poc.apk
+          (cd app/build/screens 2>/dev/null && zip -q ../../../screens.zip *.png) || true
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" heartbeat-poc.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create "$TAG" heartbeat-poc.apk $(ls screens.zip 2>/dev/null) --prerelease --target "$GITHUB_SHA" \
             --title "Heartbeat POC (${GITHUB_REF_NAME} @ ${GITHUB_SHA::7})" \
             --notes "Debug build of the Heartbeat habit tracker proof of concept from branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA}. Install on Android 8+ by opening the APK on the phone."
