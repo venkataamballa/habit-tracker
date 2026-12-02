@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.compose.ui.graphics.toArgb
+import app.heartbeat.core.BeatScale
 import app.heartbeat.core.Day
 import app.heartbeat.core.Heartbeat
 import app.heartbeat.core.MiniRing
@@ -18,14 +19,15 @@ object WidgetRenderer {
     /** Bitmaps travel through Binder with every update; keep them small. */
     const val MAX_RING_PX = 300
 
-    fun ring(days: List<Day>, sizePx: Int): Bitmap {
+    /** @param beatScale Settings' beat strength ([BeatScale]); scales the spike amplitude. */
+    fun ring(days: List<Day>, sizePx: Int, beatScale: Float = BeatScale.DEFAULT): Bitmap {
         val px = sizePx.coerceIn(48, MAX_RING_PX)
         val s = px.toFloat()
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val radius = s * 0.33f
         val shown = days.takeLast(Heartbeat.RING_DAYS) // same window MiniRing indexes into
-        val geometry = MiniRing.build(shown, size = s, radius = radius, amplitude = s * 0.14f)
+        val geometry = MiniRing.build(shown, size = s, radius = radius, amplitude = s * 0.14f * BeatScale.clamp(beatScale))
 
         // Faint full track: shows where the ring will close.
         val track = stroke(Accent.line.toArgb(), s * 0.008f)

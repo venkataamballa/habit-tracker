@@ -287,4 +287,107 @@ class OrbitGeometryTest {
         assertNotNull(OrbitGeometry.BEAT_K.find { it == 0.5f to 1f })
         assertNotNull(OrbitGeometry.ECHO_K.find { it == 0.41f to 1f })
     }
+
+    // ---- beatScale ----
+
+    @Test fun beatScaleShrinksSpikesButKeepsThemVisibleAndGrowing() {
+        val days = ring("GGGGGGGGG")
+        val g = OrbitGeometry(days, cx, cy, r, a, beatScale = 0.25f)
+        assertEquals(0.25f, g.beatScale, 0f)
+        val peaks = g.beats.map { dist(it.peak.x, it.peak.y) - r }
+        // Never below the floor, never above the scaled full height, and non-decreasing along the streak.
+        peaks.forEach { assertTrue(it >= a * OrbitGeometry.MIN_SPIKE - 1e-3f && it <= a * 0.25f + 1e-3f) }
+        peaks.zipWithNext().forEach { (p, n) -> assertTrue(n >= p - 1e-3f) }
+        assertEquals(a * 0.25f, peaks.last(), 1e-2f)
+        // Line peaks match the reported peaks.
+        g.beats.forEach { assertEquals(dist(it.peak.x, it.peak.y), maxRadius(it.line), 1e-2f) }
+    }
+
+    @Test fun lowBeatScaleDropsTheWigglesSoSpikesReadCleanly() {
+        val g = OrbitGeometry(ring("GGGGGGGGG"), cx, cy, r, a, beatScale = 0.25f)
+        for (b in g.beats) {
+            val l = b.line
+            for (i in 0 until l.count) {
+                val d = dist(l.x(i), l.y(i))
+                // Either on the ring or on the way up to the single spike: no dips inside the ring.
+                assertTrue(d >= r - 1e-2f)
+            }
+        }
+        // At full scale the dips are there.
+        val full = geo(ring("GGGGGGGGG"))
+        assertTrue((0 until full.beats[8].line.count).any { dist(full.beats[8].line.x(it), full.beats[8].line.y(it)) < r - 1f })
+    }
+
+    @Test fun beatScaleIsClampedAndAppliesToTodayAndEcho() {
+        assertEquals(0.25f, OrbitGeometry(ring("G"), cx, cy, r, a, beatScale = 0.01f).beatScale, 0f)
+        assertEquals(1f, OrbitGeometry(ring("G"), cx, cy, r, a, beatScale = 3f).beatScale, 0f)
+        assertEquals(1f, OrbitGeometry(ring("G"), cx, cy, r, a, beatScale = Float.NaN).beatScale, 0f)
+        val g = OrbitGeometry(ring("G".repeat(20)), cx, cy, r, a, beatScale = 0.5f)
+        val t = g.today!!
+        assertEquals(r + a * 0.5f, dist(t.peak.x, t.peak.y), 1e-2f)
+        assertEquals(r + a * 0.5f, maxRadius(t.beat), 1e-2f)
+        val logs = (0 until 105).map { BeatLog(start.plusDays(it.toLong())) }
+        val echo = OrbitGeometry(Heartbeat.ring(Heartbeat.days(start, logs, start.plusDays(105))), cx, cy, r, a, beatScale = 0.5f)
+        assertEquals(r + a * 0.5f, maxRadius(echo.echoBeats.first().line), 1e-2f)
+    }
+
+    @Test fun hitTestStaysGenerousAtLowBeatScale() {
+        val g = OrbitGeometry(ring("GRGG"), cx, cy, r, a, beatScale = 0.25f)
+        val inside = g.point(1.5 * slot, r - 20f)
+        assertEquals(1, g.slotAt(inside.x, inside.y))
+        val justOut = g.point(1.5 * slot, r + a * 0.25f + 15f)
+        assertEquals(1, g.slotAt(justOut.x, justOut.y))
+        assertEquals(1, g.skippedSlotAt(justOut.x, justOut.y))
+        val far = g.point(1.5 * slot, r + a + 10f)
+        assertNull(g.slotAt(far.x, far.y))
+    }
+
+    // ---- day 1: upcoming track and resting pulse ----
+
+    @Test fun dayOneShowsTheWholeRingTrackAndARestingPulse() {
+        val g = geo(ring(""))
+        val up = g.upcoming
+        assertFalse(up.isEmpty)
+        assertEquals(1 * slot, angle(up.x(0), up.y(0)), 1e-4)
+        // Ends back at 6 o'clock (angle 2π, which reads as 0).
+        val endAngle = angle(up.x(up.count - 1), up.y(up.count - 1))
+        assertTrue(endAngle < 1e-3 || endAngle > 2 * PI - 1e-3)
+        for (i in 0 until up.count) assertEquals(r, dist(up.x(i), up.y(i)), 1e-3f)
+        assertEquals(29, g.upcomingDots.size)
+        assertEquals(1.5 * slot, angle(g.upcomingDots.first().x, g.upcomingDots.first().y), 1e-4)
+        // Upcoming slots are not days: no hit, no skipped arcs.
+        assertTrue(g.skipped.isEmpty())
+        val p = g.upcomingDots[5]
+        assertNull(g.slotAt(p.x, p.y))
+
+        val rp = g.resting!!
+        assertEquals(Math.toDegrees(29.5 * slot), rp.fromDegrees.toDouble(), 1e-3)
+        assertEquals(g.today!!.rotationDegrees, rp.toDegrees, 0f)
+        assertTrue(rp.fromDegrees > rp.toDegrees)
+        // A small, low blip centred on 6 o'clock.
+        val l = rp.localBlip
+        val top = (0 until l.count).maxBy { l.y(it) }
+        assertEquals(cx, l.x(top), 1e-3f)
+        assertEquals(r + rp.height, dist(l.x(top), l.y(top)), 1e-2f)
+        assertTrue(rp.height < a * 0.2f)
+    }
+
+    @Test fun upcomingTrackShrinksAndDisappearsWhenTheRingCloses() {
+        val g = geo(ring("GGGG"))
+        assertEquals(25, g.upcomingDots.size)
+        assertEquals(5 * slot, angle(g.upcoming.x(0), g.upcoming.y(0)), 1e-4)
+        assertNotNull(g.resting)
+        val full = geo(ring("G".repeat(29)))
+        assertTrue(full.upcoming.isEmpty)
+        assertTrue(full.upcomingDots.isEmpty())
+        assertNull(full.resting)
+    }
+
+    @Test fun noRestingPulseOnceTodayIsLogged() {
+        val g = geo(ring("", todayLogged = true))
+        assertNull(g.resting)
+        assertEquals(29, g.upcomingDots.size) // the track stays
+        assertNull(geo(emptyList()).resting)
+        assertTrue(geo(emptyList()).upcoming.isEmpty)
+    }
 }

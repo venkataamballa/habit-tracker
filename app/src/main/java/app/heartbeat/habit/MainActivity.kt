@@ -84,6 +84,8 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                 onSave = viewModel::saveHabit,
                                 onRestart = viewModel::restart,
                                 onBack = { viewModel.back() },
+                                beatScale = s.orbit.beatScale,
+                                onBeatScaleChange = viewModel::setBeatScale,
                             )
                         }
                     }

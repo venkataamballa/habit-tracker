@@ -34,6 +34,15 @@ object ServiceLocator {
             }
         }
 
+    @Volatile
+    private var prefs: HeartbeatPrefs? = null
+
+    /** Display settings (beat strength), DataStore-backed. */
+    fun prefs(context: Context): HeartbeatPrefs =
+        prefs ?: synchronized(this) {
+            prefs ?: DataStoreHeartbeatPrefs(context.applicationContext).also { prefs = it }
+        }
+
     /** Notify every registered listener. Safe to call from any thread. */
     fun onDataChanged(context: Context) {
         val app = context.applicationContext
