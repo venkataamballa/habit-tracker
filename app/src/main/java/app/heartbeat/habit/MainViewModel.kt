@@ -11,6 +11,7 @@ import app.heartbeat.core.Journey
 import app.heartbeat.core.Stats
 import app.heartbeat.habit.data.Habit
 import app.heartbeat.habit.data.HabitRepository
+import app.heartbeat.habit.data.HeartbeatPrefs
 import app.heartbeat.habit.data.ServiceLocator
 import app.heartbeat.habit.reminder.ReminderScheduler
 import app.heartbeat.habit.ui.orbit.OrbitUiState
@@ -47,6 +48,7 @@ sealed interface MainUiState {
 class MainViewModel(
     private val app: Application,
     private val repo: HabitRepository,
+    private val prefs: HeartbeatPrefs = ServiceLocator.prefs(app),
 ) : ViewModel() {
 
     /** The current local date; advanced at midnight and re-checked on every resume. */
@@ -56,7 +58,7 @@ class MainViewModel(
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
     val uiState: StateFlow<MainUiState> =
-        combine(repo.habit, repo.logs, today) { habit, logs, day ->
+        combine(repo.habit, repo.logs, today, prefs.beatScale) { habit, logs, day, beatScale ->
             if (habit == null) {
                 MainUiState.FirstRun
             } else {
@@ -73,6 +75,7 @@ class MainViewModel(
                         currentStreak = stats.currentStreak,
                         todayLogged = stats.todayLogged,
                         today = day,
+                        beatScale = beatScale,
                     ),
                     stats = stats,
                 )
@@ -153,6 +156,11 @@ class MainViewModel(
             ReminderScheduler.schedule(app, cleaned.reminderTime)
             _screen.value = Screen.Orbit
         }
+    }
+
+    /** Beat strength from the Settings slider; persisted immediately (no Save needed). */
+    fun setBeatScale(scale: Float) {
+        viewModelScope.launch { prefs.setBeatScale(scale) }
     }
 
     /** Restart the journey from today: deletes every log. */

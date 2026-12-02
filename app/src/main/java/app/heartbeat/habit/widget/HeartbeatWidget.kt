@@ -69,9 +69,12 @@ class HeartbeatWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext
         val repo = ServiceLocator.repository(app)
+        val prefs = ServiceLocator.prefs(app)
         val ringPx = (RING_DP * app.resources.displayMetrics.density).roundToInt()
         val states: Flow<WidgetState> =
-            combine(repo.habit, repo.logs, today()) { habit, logs, day -> build(habit, logs, day, ringPx) }
+            combine(repo.habit, repo.logs, today(), prefs.beatScale) { habit, logs, day, scale ->
+                build(habit, logs, day, ringPx, scale)
+            }
                 .flowOn(Dispatchers.Default)
         val initial = states.first()
         provideContent {
@@ -80,9 +83,9 @@ class HeartbeatWidget : GlanceAppWidget() {
         }
     }
 
-    private fun build(habit: Habit?, logs: List<BeatLog>, today: LocalDate, ringPx: Int): WidgetState {
+    private fun build(habit: Habit?, logs: List<BeatLog>, today: LocalDate, ringPx: Int, beatScale: Float): WidgetState {
         if (habit == null) {
-            return WidgetState(false, 0, false, 0, WidgetRenderer.ring(emptyList(), ringPx))
+            return WidgetState(false, 0, false, 0, WidgetRenderer.ring(emptyList(), ringPx, beatScale))
         }
         val snap = Journey.snapshot(habit.startDate, logs, today)
         return WidgetState(
@@ -90,7 +93,7 @@ class HeartbeatWidget : GlanceAppWidget() {
             totalBeats = snap.stats.totalBeats,
             todayLogged = snap.stats.todayLogged,
             ringBeats = snap.ring.count { it.kind == DayKind.BEAT },
-            ring = WidgetRenderer.ring(snap.ring, ringPx),
+            ring = WidgetRenderer.ring(snap.ring, ringPx, beatScale),
         )
     }
 

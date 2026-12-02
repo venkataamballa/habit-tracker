@@ -1,6 +1,7 @@
 package app.heartbeat.core
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -191,6 +192,19 @@ data class TodayShape(
 )
 
 /**
+ * The resting pulse: a small blip drawn centred on 6 o'clock ([localBlip]); rotate it (clockwise, about
+ * the ring centre) by an angle going from [fromDegrees] (the last slot) DOWN to [toDegrees] (today's slot),
+ * so it travels counter-clockwise over the upcoming days and arrives where today's beat will land.
+ */
+data class RestingPulse(
+    val localBlip: Polyline,
+    /** Height of the blip in px. */
+    val height: Float,
+    val fromDegrees: Float,
+    val toDegrees: Float,
+)
+
+/**
  * Pure geometry of the Orbit ring. Port of `docs/orbit-prototype.html`.
  *
  * Slots run CLOCKWISE (on screen, y down) from 6 o'clock, one per day, [slots] (= [Heartbeat.RING_DAYS])
@@ -199,6 +213,10 @@ data class TodayShape(
  *
  * @param ring the most recent days, oldest first (at most [slots] are used, the newest ones).
  * @param radius ring radius in px; [amplitude] the full spike height in px.
+ * @param beatScale how pronounced the spikes are (Settings), clamped to [MIN_BEAT_SCALE]..1. Spikes are
+ *   [amplitude] x [beatScale] x [Day.height], never below [MIN_SPIKE] x [amplitude] so they stay visible.
+ *   Below ~0.75 the small P/T wiggles fade out (to nothing at 0.25), so a low setting reads as clean,
+ *   deliberate spikes instead of noise. Hit-testing and marker gaps keep using the full [amplitude].
  * @param maxArcStep longest flat-arc step in radians (arcs are sampled as short lines).
  */
 class OrbitGeometry(
@@ -207,10 +225,24 @@ class OrbitGeometry(
     val cy: Float,
     val radius: Float,
     val amplitude: Float,
+    beatScale: Float = 1f,
     val slots: Int = Heartbeat.RING_DAYS,
     private val maxArcStep: Double = PI / 90.0,
 ) {
     val days: List<Day> = ring.takeLast(slots)
+
+    /** [beatScale] as used (clamped; NaN means 1). */
+    val beatScale: Float = if (beatScale.isNaN()) 1f else beatScale.coerceIn(MIN_BEAT_SCALE, 1f)
+
+    /** Height of a full-height spike after [beatScale]. */
+    val spikeAmplitude: Float = amplitude * this.beatScale
+
+    /** Scale of the small wiggles around a spike (|v| < 0.5): 1 at beatScale >= 0.75, 0 at 0.25. */
+    private val wiggle: Float = ((this.beatScale - MIN_BEAT_SCALE) / 0.5f).coerceIn(0f, 1f)
+
+    /** Spike height in px for a beat of relative [height] (0 for no beat). */
+    fun spikeFor(height: Float): Float =
+        if (height <= 0f) 0f else max(spikeAmplitude * height, amplitude * MIN_SPIKE)
 
     /** Angle of one slot in radians. */
     val slotAngle: Double = 2.0 * PI / slots
@@ -244,6 +276,19 @@ class OrbitGeometry(
     /** Small dots just inside the ring under beats that were fixed later. */
     val fixedDots: List<RingMark>
 
+    /**
+     * The days still to come on a ring that has not closed yet (fewer than [slots] days): one flat arc
+     * from the end of today's slot round to 6 o'clock. Empty on a full ring. Drawn faintly, never like a
+     * skipped day, so the ring is visible from day 1.
+     */
+    val upcoming: Polyline
+
+    /** Centre of each upcoming slot (faint dots on [upcoming]). */
+    val upcomingDots: List<Pt>
+
+    /** The "resting pulse" that travels to today's slot while it waits; null when today is logged or the ring is full. */
+    val resting: RestingPulse?
+
     init {
         val n = days.size
         val histCount = max(0, n - 1)
@@ -260,7 +305,7 @@ class OrbitGeometry(
             val day = days[k]
             val startIndex = pts.size / 2 - 1
             if (day.kind == DayKind.BEAT) {
-                appendBeat(pts, k.toDouble(), amplitude * day.height, keypoints(day.tier))
+                appendBeat(pts, k.toDouble(), spikeFor(day.height), keypoints(day.tier))
                 beatIdx += intArrayOf(k, startIndex, pts.size / 2 - 1)
             } else {
                 // Flat through the whole slot; the middle part is hidden (prototype "erase": 0.02..0.98).
@@ -298,7 +343,7 @@ class OrbitGeometry(
                 slot = k,
                 day = day,
                 line = line,
-                peak = peakOf(k.toDouble(), amplitude * day.height, keypoints(day.tier)),
+                peak = peakOf(k.toDouble(), spikeFor(day.height), keypoints(day.tier)),
                 startFraction = history.fractionAt(si),
                 endFraction = history.fractionAt(ei),
             )
@@ -335,6 +380,34 @@ class OrbitGeometry(
         }
         milestones = marks
         fixedDots = dots
+
+        // ---- upcoming days and the resting pulse ----
+        if (n in 1 until slots) {
+            val up = ArrayList<Float>()
+            val us = point(n * slotAngle, radius)
+            up += us.x; up += us.y
+            appendArc(up, 0.0, n.toDouble(), slots.toDouble())
+            upcoming = Polyline(up.toFloatArray())
+            upcomingDots = (n until slots).map { point((it + 0.5) * slotAngle, radius) }
+        } else {
+            upcoming = Polyline.EMPTY
+            upcomingDots = emptyList()
+        }
+        resting = if (today != null && !today.logged && n < slots) {
+            val local = ArrayList<Float>()
+            val ls = point(-0.5 * slotAngle, radius)
+            local += ls.x; local += ls.y
+            val a = amplitude * RESTING_HEIGHT * (0.5f + 0.5f * this.beatScale)
+            appendBeat(local, -0.5, a, RESTING_K)
+            RestingPulse(
+                localBlip = Polyline(local.toFloatArray()),
+                height = a,
+                fromDegrees = Math.toDegrees((slots - 0.5) * slotAngle).toFloat(),
+                toDegrees = today.rotationDegrees,
+            )
+        } else {
+            null
+        }
     }
 
     private fun buildToday(k: Int): TodayShape {
@@ -349,7 +422,7 @@ class OrbitGeometry(
         val height = if (logged) day.height else Heartbeat.beatHeight(pos)
         val tier = (if (logged) day.tier else null) ?: Heartbeat.tier(pos) ?: Tier.BUILDING
         val kp = keypoints(tier)
-        val a = amplitude * height
+        val a = spikeFor(height)
 
         val pending = ArrayList<Float>()
         val ps = point((k + 0.1) * slotAngle, radius)
@@ -389,7 +462,8 @@ class OrbitGeometry(
 
     /**
      * The ring slot (index into [days]) under (x, y), or null. Generous: anywhere in the band from
-     * [inner] px inside the ring to [outer] px beyond full spike height counts.
+     * [inner] px inside the ring to [outer] px beyond full (scaled) spike height counts. The tolerances
+     * come from the full [amplitude], so a low [beatScale] does not make taps harder.
      */
     fun slotAt(
         x: Float,
@@ -431,7 +505,7 @@ class OrbitGeometry(
         val dx = (x - cx).toDouble()
         val dy = (y - cy).toDouble()
         val r = hypot(dx, dy)
-        if (r < radius - inner || r > radius + amplitude + outer) return null
+        if (r < radius - inner || r > radius + spikeAmplitude + outer) return null
         // x - cx = -r sin t, y - cy = r cos t
         var t = atan2(-dx, dy)
         if (t < 0) t += 2 * PI
@@ -441,7 +515,7 @@ class OrbitGeometry(
     private fun markerAt(slot: Int, height: Float, tier: Tier?): Pt {
         val kp = keypoints(tier)
         val peakF = kp.maxByOrNull { it.second }!!.first
-        return point((slot + peakF) * slotAngle, radius + amplitude * height + amplitude * MARKER_GAP)
+        return point((slot + peakF) * slotAngle, radius + spikeFor(height) + amplitude * MARKER_GAP)
     }
 
     private fun peakOf(k: Double, a: Float, kp: List<Pair<Float, Float>>): Pt {
@@ -468,7 +542,9 @@ class OrbitGeometry(
             if (pv == 0f && v == 0f) {
                 appendArc(out, k, pf, f.toDouble())
             } else {
-                val p = point((k + f) * slotAngle, radius + v * a)
+                // Spikes (|v| >= 0.5) use the full beat height; the small wiggles fade with a low beatScale.
+                val h = if (abs(v) >= 0.5f) v * a else v * a * wiggle
+                val p = point((k + f) * slotAngle, radius + h)
                 out += p.x; out += p.y
             }
             pf = f.toDouble()
@@ -489,6 +565,20 @@ class OrbitGeometry(
             0.46f to -0.25f, 0.50f to 0f, 0.55f to 0.6f, 0.59f to -0.14f, 0.63f to 0f,
             0.74f to 0.2f, 0.85f to 0f, 1f to 0f,
         )
+
+        /** A calm "resting pulse" blip: one soft low bump, no dips. */
+        val RESTING_K: List<Pair<Float, Float>> = listOf(
+            0.3f to 0f, 0.42f to 0.3f, 0.5f to 1f, 0.58f to 0.3f, 0.7f to 0f, 1f to 0f,
+        )
+
+        /** Resting blip height as a fraction of amplitude (at beatScale 1; a bit lower at 0.25). */
+        const val RESTING_HEIGHT = 0.14f
+
+        /** Lowest beatScale; see the class doc. */
+        const val MIN_BEAT_SCALE = 0.25f
+
+        /** Smallest spike as a fraction of the full amplitude, whatever the beatScale. */
+        const val MIN_SPIKE = 0.1f
 
         /** Part of a skipped slot hidden from the history line. */
         const val ERASE_FROM = 0.02

@@ -197,6 +197,7 @@ fun OrbitScreen(
         notStarted -> "Your journey starts soon"
         landed -> "Full circle · streak $streakNow"
         phase == CheckInPhase.RUNNING -> "Going round…"
+        state.totalBeats == 0 -> "Your first beat is waiting"
         else -> "Today is waiting"
     }
     val bright = (if (phase == CheckInPhase.IDLE) state.currentStreak else streakNow) >= 30
@@ -230,13 +231,14 @@ fun OrbitScreen(
         val cyDp = headerTop + (buttonTop - headerTop) * RING_Y
         val cxDp = widthDp / 2f
 
-        val geo = remember(state.ring, widthDp, heightDp, density) {
+        val geo = remember(state.ring, state.beatScale, widthDp, heightDp, density) {
             OrbitGeometry(
                 ring = state.ring,
                 cx = cxDp * density,
                 cy = cyDp * density,
                 radius = 130f * u,
                 amplitude = 54f * u,
+                beatScale = state.beatScale,
             )
         }
         val paths = remember(geo) { OrbitPaths(geo) }
@@ -428,7 +430,12 @@ private fun ringDescription(state: OrbitUiState): String {
 
 // ---------------------------------------------------------------- previews
 
-private fun previewState(pattern: String, todayLogged: Boolean, fixed: Set<Int> = emptySet()): OrbitUiState {
+private fun previewState(
+    pattern: String,
+    todayLogged: Boolean,
+    fixed: Set<Int> = emptySet(),
+    beatScale: Float = 1f,
+): OrbitUiState {
     val today = LocalDate.of(2026, 12, 1)
     val start = today.minusDays(pattern.length.toLong())
     val logs = ArrayList<BeatLog>()
@@ -445,7 +452,30 @@ private fun previewState(pattern: String, todayLogged: Boolean, fixed: Set<Int> 
         currentStreak = stats.currentStreak,
         todayLogged = stats.todayLogged,
         today = today,
+        beatScale = beatScale,
     )
+}
+
+@Preview(name = "Orbit · day 1, first beat waiting", widthDp = 390, heightDp = 800)
+@Composable
+private fun OrbitDayOnePreview() {
+    Box(Modifier.fillMaxSize().background(Accent.background)) {
+        OrbitScreen(
+            state = previewState("", todayLogged = false),
+            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
+        )
+    }
+}
+
+@Preview(name = "Orbit · beat scale 0.25", widthDp = 390, heightDp = 800)
+@Composable
+private fun OrbitLowBeatScalePreview() {
+    Box(Modifier.fillMaxSize().background(Accent.background)) {
+        OrbitScreen(
+            state = previewState("GGRGGGGGGGGG", todayLogged = false, beatScale = 0.25f),
+            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
+        )
+    }
 }
 
 @Preview(name = "Orbit · day 18, waiting", widthDp = 390, heightDp = 800)

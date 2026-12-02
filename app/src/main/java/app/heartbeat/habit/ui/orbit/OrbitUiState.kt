@@ -16,4 +16,6 @@ data class OrbitUiState(
     val currentStreak: Int,
     val todayLogged: Boolean,
     val today: LocalDate,
+    /** How pronounced the heartbeat spikes are, 0.25..1 of full amplitude. Set in Settings. */
+    val beatScale: Float = 1f,
 )

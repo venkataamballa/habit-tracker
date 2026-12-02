@@ -26,6 +26,12 @@ internal class OrbitPaths(val geo: OrbitGeometry) {
     val skipped: Path = Path().apply { for (s in geo.skipped) addPolyline(s.line.points) }
     val pending: Path? = geo.today?.let { polylinePath(it.pendingSlot.points) }
     val todayLocal: Path? = geo.today?.let { polylinePath(it.localBeat.points) }
+
+    /** Faint track over the days still to come (ring not closed yet). */
+    val upcoming: Path = polylinePath(geo.upcoming.points)
+
+    /** The resting-pulse blip, centred on 6 o'clock (rotated into place while drawing). */
+    val restingBlip: Path? = geo.resting?.let { polylinePath(it.localBlip.points) }
     val full: Path = polylinePath(geo.full.points)
 
     /** Beats of the GLOW and ECHO tiers (30+), drawn brighter with a glow. */
@@ -109,6 +115,8 @@ internal class OrbitPens(val u: Float) {
     val glow24 = Glow(2.4f, u)
     val glow30 = Glow(3f, u)
     val glow34 = Glow(3.4f, u)
+    val glow20 = Glow(2f, u)
+    val track = line(2f * u)
     val marker = Stroke(width = 1.4f * u)
     val giveGlow = Stroke(width = 16f * u)
     val give1 = Stroke(width = 2.5f * u)
@@ -290,6 +298,30 @@ internal fun DrawScope.drawOrbit(
             }
         }
 
+        // Days still to come: a faint flat track with a dot per day, so the ring is there from day 1.
+        // Grey (Accent.line / lineStrong), never ice-blue, so they never read as missed days.
+        if (!geo.upcoming.isEmpty) {
+            drawPath(paths.upcoming, Accent.line, style = pens.track)
+            for (d in geo.upcomingDots) {
+                drawCircle(Accent.lineStrong, radius = 1.6f * u, center = Offset(d.x, d.y), alpha = 0.8f)
+            }
+        }
+
+        // Resting pulse: a low blip travels over the upcoming days to today's slot ("your beat goes here").
+        val rest = geo.resting
+        val restPath = paths.restingBlip
+        if (idle && !reduced && rest != null && restPath != null) {
+            val c = Timeline.loop(clock, Timeline.RESTING_LOOP) * Timeline.RESTING_LOOP
+            if (c < Timeline.RESTING_TRAVEL) {
+                val p = c / Timeline.RESTING_TRAVEL
+                val deg = rest.fromDegrees + (rest.toDegrees - rest.fromDegrees) * Timeline.EASE_IN_OUT.transform(p)
+                val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
+                withTransform({ rotate(deg, ringCentre) }) {
+                    glowPath(restPath, Accent.accent, Accent.accent, pens.glow20, alpha = a)
+                }
+            }
+        }
+
         // History: dim until the charge relights it in the accent colour.
         drawPath(paths.history, Accent.dim2, style = pens.history)
         if (lit != null) drawPath(lit, Accent.accent, style = pens.lit)
@@ -388,10 +420,25 @@ internal fun DrawScope.drawOrbit(
         }
     }
 
-    // ---- idle: blinking dot in today's gap ----
+    // ---- idle: blinking dot in today's gap, with a soft halo and a ping when the resting pulse arrives ----
     if (idle && today != null) {
+        val dot = Offset(today.pendingDot.x, today.pendingDot.y)
+        drawCircle(Accent.accent, radius = 11f * u, center = dot, alpha = 0.08f)
+        if (!reduced && geo.resting != null) {
+            val c = Timeline.loop(clock, Timeline.RESTING_LOOP) * Timeline.RESTING_LOOP - Timeline.RESTING_TRAVEL
+            if (c in 0f..Timeline.RESTING_PING) {
+                val p = c / Timeline.RESTING_PING
+                drawCircle(
+                    Accent.accent,
+                    radius = Timeline.pingRadius.at(p) * u,
+                    center = dot,
+                    alpha = Timeline.pingAlpha.at(p),
+                    style = pens.give2,
+                )
+            }
+        }
         val a = if (reduced) 1f else Timeline.blink.at(Timeline.loop(clock, Timeline.BLINK_LOOP))
-        drawCircle(Accent.text, radius = 4f * u, center = Offset(today.pendingDot.x, today.pendingDot.y), alpha = a)
+        drawCircle(Accent.text, radius = 4f * u, center = dot, alpha = a)
     }
 
     // ---- settled: today's peak pulses lub-dub ----

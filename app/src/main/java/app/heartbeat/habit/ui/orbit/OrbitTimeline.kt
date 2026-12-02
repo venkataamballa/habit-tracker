@@ -61,6 +61,15 @@ internal object Timeline {
     const val PATROL_DELAY = 0.6f
     const val PEAK_LOOP = 2.0f
 
+    /** Resting pulse while today waits: travel to today's slot, ping there, rest. */
+    const val RESTING_LOOP = 4.4f
+    const val RESTING_TRAVEL = 2.9f
+    const val RESTING_PING = 0.9f
+    const val RESTING_ALPHA = 0.6f
+    val restingAlpha = Keys(0f to 0f, 0.12f to 1f, 0.85f to 1f, 1f to 0f, easing = EASE_IN_OUT)
+    val pingRadius = Keys(0f to 4f, 1f to 16f, easing = EASE_OUT)
+    val pingAlpha = Keys(0f to 0.45f, 1f to 0f, easing = EASE_OUT)
+
     val press = Keys(0f to 1f, 0.3f to 0.95f, 0.65f to 1.015f, 1f to 1f, easing = PRESS)
     val heart = Keys(0f to 1f, 0.44f to 0.968f, 0.58f to 1.04f, 0.78f to 0.994f, 1f to 1f, easing = HEART)
     val land = Keys(0f to 2.3f, 0.3f to 2.3f, 0.6f to 0.8f, 0.82f to 1.08f, 1f to 1f, easing = LAND)
