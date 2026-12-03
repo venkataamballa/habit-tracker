@@ -53,6 +53,11 @@ interface DevHost {
     fun fillHistory(pattern: String, lengthDays: Int?)
     fun clockChanged()
     fun replayPulse()
+
+    /** Plays every interaction one after the other (auto show). */
+    fun startShow()
+
+    fun stopShow()
     fun openRitual()
     fun resetFirstTime()
     fun setLook(palette: String, mode: String)
@@ -78,7 +83,16 @@ object DevOverrides {
     /** A moment the dev panel asked to show ("lubdub", "fullcircle", "check", "lastday"). */
     var moment by mutableStateOf<String?>(null)
 
+    /** Auto show caption ("3 of 20 · Lantern") while the show runs; null when it is not running. */
+    var showCaption by mutableStateOf<String?>(null)
+
+    /** Bumped by the auto show to log today's beat as if the button was tapped. */
+    var autoLogTick by mutableStateOf(0)
+
+    val autoShow: Boolean get() = showCaption != null
+
     fun clear() {
+        showCaption = null
         character = null; landing = null; ritual = null
         slowMotion = false; reducedMotion = false; showSeed = false; moment = null
     }

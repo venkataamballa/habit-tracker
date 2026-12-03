@@ -1,5 +1,6 @@
 package app.heartbeat.habit.ui.moments
 
+import app.heartbeat.habit.dev.DevOverrides
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -306,6 +307,9 @@ internal fun FullHeartScreen(strip: String, days: Int, endless: Boolean, onKeepB
     val clock = rememberClock(strip)
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val ready by remember { derivedStateOf { clock() >= 3.8f } }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (DevOverrides.autoShow) { kotlinx.coroutines.delay(7_000); onDismiss() }
+    }
     Box(Modifier.fillMaxSize().background(Accent.background).clickable(enabled = false) {}) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "$days days, gaps and all. This heart is yours." }) {
             frame(ThemeState.palette, measurer, top = 120f) { restingHeart(strip, clock(), days) }

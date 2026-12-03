@@ -1,5 +1,11 @@
 package app.heartbeat.habit
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
+import app.heartbeat.core.PulseCharacter
+import app.heartbeat.core.Ritual
 import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -322,6 +328,81 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
     override fun fillHistory(pattern: String, lengthDays: Int?) = vm.devFillHistory(pattern, lengthDays)
     override fun clockChanged() { vm.refreshToday() }
     override fun replayPulse() { DevOverrides.replayTick++ }
+
+    private var show: Job? = null
+
+    /**
+     * Auto show: plays every interaction one after the other on test data. Daily pulse (each character),
+     * Lub-dub, Full circle, the four CPR moments, the nine rituals, then Full heart.
+     */
+    override fun startShow() {
+        show?.cancel()
+        class Step(val title: String, val run: suspend () -> Unit)
+        suspend fun logAfter(pattern: String, length: Int? = null, wait: Long) {
+            vm.navigate(Screen.Orbit)
+            vm.devFillHistory(pattern, length)
+            delay(1_400)
+            DevOverrides.autoLogTick++
+            delay(wait)
+        }
+        val steps = ArrayList<Step>()
+        PulseCharacter.entries.forEach { c ->
+            steps += Step("Daily pulse · ${c.title}") {
+                DevOverrides.character = c
+                logAfter("B".repeat(10), wait = 4_500)
+            }
+        }
+        steps += Step("Lub-dub · 7 in a row") { DevOverrides.character = null; logAfter("B".repeat(6), wait = 6_000) }
+        steps += Step("Full circle · a ring with no misses") { logAfter("B".repeat(29), wait = 6_000) }
+        listOf("compressions" to "Compressions", "spark" to "Spark bridge", "spare" to "Spare beats", "kintsugi" to "Kintsugi")
+            .forEach { (k, label) ->
+                steps += Step("CPR moment · $label") {
+                    vm.navigate(Screen.Orbit)
+                    DevOverrides.moment = k
+                    vm.devFillHistory("B".repeat(7) + "S", null)
+                    delay(7_500)
+                    DevOverrides.moment = null
+                }
+            }
+        val gaps = mapOf(
+            Ritual.PLUCK to 3, Ritual.LISTEN to 3, Ritual.SHOCK to 3, Ritual.DROP to 5, Ritual.STITCH to 5,
+            Ritual.BREATHE to 7, Ritual.LANTERN to 7, Ritual.PACEMAKER to 7, Ritual.EMBER to 10,
+        )
+        Ritual.entries.forEach { r ->
+            steps += Step("Ritual · ${r.title}") {
+                vm.navigate(Screen.Orbit)
+                vm.devFillHistory("B".repeat(12) + "S".repeat(gaps[r] ?: 3), null)
+                delay(1_200)
+                vm.navigate(Screen.RitualScreen(r, replay = true))
+                // Waits for the ritual to play itself and close (or moves on after 16 s).
+                delay(2_000)
+                var waited = 0
+                while (waited < 14_000 && screenName.startsWith("Ritual")) { delay(250); waited += 250 }
+                delay(1_200)
+            }
+        }
+        steps += Step("Full heart · the last day") { logAfter("B".repeat(65), 66, wait = 11_000) }
+
+        show = vm.viewModelScope.launch {
+            try {
+                steps.forEachIndexed { i, s ->
+                    DevOverrides.showCaption = "${i + 1} of ${steps.size} · ${s.title}"
+                    s.run()
+                }
+            } finally {
+                DevOverrides.showCaption = null
+                DevOverrides.character = null
+                DevOverrides.moment = null
+                vm.navigate(Screen.Orbit)
+            }
+        }
+    }
+
+    override fun stopShow() {
+        show?.cancel()
+        show = null
+        DevOverrides.showCaption = null
+    }
     override fun openRitual() {
         val r = DevOverrides.ritual ?: home?.ritual ?: return
         vm.navigate(Screen.RitualScreen(r, replay = home?.report?.todayLogged == true))

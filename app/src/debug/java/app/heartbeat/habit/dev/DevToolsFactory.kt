@@ -236,6 +236,18 @@ private fun DevOverlay(host: DevHost, tools: RealDevTools) {
     }
 
     Box(Modifier.fillMaxSize()) {
+        val caption = DevOverrides.showCaption
+        if (caption != null && panel == Panel.NONE) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 36.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(DevBg).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(caption, color = DevText, fontSize = 13.sp)
+                Chip("Stop") { host.stopShow() }
+            }
+        }
         when (panel) {
             Panel.NONE -> Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 96.dp),
@@ -306,6 +318,12 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             Chip("Close", onClick = onClose)
         }
         Text("Test data only. Your real beats are untouched.", color = DevDim, fontSize = 12.sp)
+
+        Section("Auto show")
+        Text("Plays every interaction one after the other: daily pulses, Lub-dub, Full circle, CPR moments, all nine rituals, Full heart. About 3 minutes.", color = DevDim, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("▶ Play all interactions") { host.startShow(); onClose() }
+        }
 
         Section("State · ${host.screenName}")
         summary.forEach { (k, v) -> Text("$k: $v", color = DevDim, fontSize = 12.sp) }

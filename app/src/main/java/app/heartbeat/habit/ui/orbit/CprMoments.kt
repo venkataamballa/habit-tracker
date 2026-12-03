@@ -1,5 +1,6 @@
 package app.heartbeat.habit.ui.orbit
 
+import app.heartbeat.habit.dev.DevOverrides
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -97,6 +98,11 @@ internal fun CprMomentLayer(
                 // The moment waits while its story card is open, and starts when "Got it" is tapped.
                 if (!showCard) clock += ((now - last) / 1_000_000_000f).coerceIn(0f, .1f)
                 last = now
+            }
+            // Auto show presses the middle three times by itself.
+            if (compressions && DevOverrides.autoShow && presses.size < 3 && clock > .8f + presses.size * .75f) {
+                presses.add(clock)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
             // A heartbeat buzz as each day fills, then the end.
             val fills = fillTimes(event.moment, slots.size, presses, total)

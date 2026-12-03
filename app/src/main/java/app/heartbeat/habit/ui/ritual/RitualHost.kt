@@ -1,5 +1,7 @@
 package app.heartbeat.habit.ui.ritual
 
+import app.heartbeat.habit.dev.DevOverrides
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -71,17 +73,20 @@ fun RitualHost(
     onClose: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val tapMode = home.prefs.tapInsteadOfHold
+    val autoShow = DevOverrides.autoShow
+    val tapMode = home.prefs.tapInsteadOfHold || autoShow
     val data = remember(ritual) { sceneData(home, ritual) }
     val run = remember(ritual) { RitualRun(ritual, data.todaySlot, tapMode) }
-    var showCard by remember(ritual) { mutableStateOf("card:${ritual.key}" !in home.prefs.seen) }
-    var introOpen by remember(ritual) { mutableStateOf("intro" !in home.prefs.seen && !replay) }
+    var showCard by remember(ritual) { mutableStateOf("card:${ritual.key}" !in home.prefs.seen && !autoShow) }
+    var introOpen by remember(ritual) { mutableStateOf("intro" !in home.prefs.seen && !replay && !autoShow) }
     val complete by rememberUpdatedState(onComplete)
     val close by rememberUpdatedState(onClose)
     val measurer = rememberTextMeasurer(cacheSize = 96)
     val landed by remember(run) { derivedStateOf { run.committed } }
 
     LaunchedEffect(ritual) { if (!replay) onRemember(ritual) }
+    // Auto show: the ritual plays itself, like "tap instead of hold".
+    LaunchedEffect(run) { if (autoShow) { kotlinx.coroutines.delay(900); run.down(Offset.Zero) } }
     // The ritual waits while a story card is open, and starts when "Got it" is tapped.
     val cardOpen = rememberUpdatedState(introOpen || showCard)
     LaunchedEffect(run) {

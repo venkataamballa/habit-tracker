@@ -1,5 +1,6 @@
 package app.heartbeat.habit.ui.orbit
 
+import app.heartbeat.habit.dev.DevOverrides
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -251,6 +252,9 @@ fun OrbitScreen(
         }
     }
 
+    LaunchedEffect(DevOverrides.autoLogTick) {
+        if (DevOverrides.autoShow && !state.todayLogged) play(log = true, source = "tap")
+    }
     LaunchedEffect(state.replayTick) {
         if (state.replayTick > 0 && state.todayLogged) play(log = false, source = "")
     }
