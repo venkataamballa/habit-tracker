@@ -28,3 +28,9 @@ Source of truth: the Heartbeat development guide (Claude Doc) and the screen tre
 - Day signatures on home: not drawn (designer recommended removing; awaiting venkat).
 - Final sounds: picker not finalized; app ships silent (Sound switch hidden).
 - Day boundary 3 am vs midnight: midnight kept.
+
+## Verification pass (3 Dec, 3 to 4 AM ET)
+7. [x] Robolectric end-to-end flow tests (`app/src/test/.../flow/FlowTest.kt`), dev report export test, migration test.
+8. [x] CI `emulator` job: Android 14 emulator walk of the APK (`.github/scripts/emulator_walk.py`), screenshots in the release's `emulator.zip`.
+9. [x] Self-review against the guide; fixes: reminders follow the heart and gap days, widget opens the ritual on a ritual day, intro before ritual card, early-release hint, Stats CPR used, wrapping fixes.
+Report: https://claude.ai/artifact/TRDxbUAT3ma7nUB2q2g9Lt
