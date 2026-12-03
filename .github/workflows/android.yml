@@ -50,7 +50,9 @@ jobs:
               t+=int(r.get("tests",0)); f+=int(r.get("failures",0))+int(r.get("errors",0)); s+=int(r.get("skipped",0))
               for tc in r.iter("testcase"):
                   for fe in list(tc.findall("failure"))+list(tc.findall("error")):
-                      fails.append(f"{tc.get('classname')}.{tc.get('name')}: {(fe.get('message') or '')[:300]}")
+                      body = (fe.text or "").splitlines()
+                      detail = [l.strip() for l in body if "Caused by" in l or "app.heartbeat" in l][:10]
+                      fails.append(f"{tc.get('classname')}.{tc.get('name')}: {(fe.get('message') or '')[:300]} || " + " | ".join(detail)[:1500])
           print(f"::notice title=Unit tests::{t} run, {f} failed, {s} skipped")
           for x in fails[:30]:
               print(f"::error title=Test failed::{x.replace('%','%25')}")
