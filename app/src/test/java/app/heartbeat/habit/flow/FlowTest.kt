@@ -13,7 +13,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,7 +92,9 @@ class FlowTest {
     fun firstRun_thenLogDayOne() {
         open()
         shot("flow-01-first-run")
-        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Read 10 pages")
+        // Sets the text through the semantics action directly: performTextInput/Replacement first need the field
+        // to take input focus, which intermittently fails under Robolectric ("Failed to perform text input").
+        compose.onAllNodes(hasSetTextAction())[0].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Read 10 pages")) }
         pump()
         tapText("Start")
         waitFor("First beat after Start") { has("Not now") }
