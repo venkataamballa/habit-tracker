@@ -13,7 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,7 +90,7 @@ class FlowTest {
     fun firstRun_thenLogDayOne() {
         open()
         shot("flow-01-first-run")
-        compose.onAllNodes(hasSetTextAction())[0].performTextInput("Read 10 pages")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Read 10 pages")
         pump()
         tapText("Start")
         waitFor("First beat after Start") { has("Not now") }
