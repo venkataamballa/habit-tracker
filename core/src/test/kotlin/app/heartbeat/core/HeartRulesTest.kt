@@ -29,7 +29,7 @@ class HeartRulesTest {
 
     private fun kinds(days: List<Day>) = days.joinToString("") {
         when (it.kind) {
-            DayKind.BEAT -> "G"; DayKind.SKIPPED -> "."; DayKind.PENDING -> "-"; DayKind.REVIVED -> "R"
+            DayKind.BEAT -> "G"; DayKind.SKIPPED -> "."; DayKind.PENDING -> "-"; DayKind.REVIVED -> "R"; DayKind.PAUSED -> "P"
         }
     }
 

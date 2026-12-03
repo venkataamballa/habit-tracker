@@ -6,8 +6,19 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 
-/** One logged day. [fixedLater] is true when a missed day was marked done afterwards. */
-data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false)
+/**
+ * One logged day. [fixedLater] is true when a missed day was marked done afterwards.
+ * [source] says how it was logged: "tap", a ritual key ("pluck", "breathe", ...), "notification", "widget",
+ * "backfill" or "dev". Rituals read it (Recovering starts after a Breathe or Lantern beat).
+ */
+data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false, val source: String = SOURCE_TAP) {
+    companion object {
+        const val SOURCE_TAP = "tap"
+        const val SOURCE_BACKFILL = "backfill"
+        const val SOURCE_NOTIFICATION = "notification"
+        const val SOURCE_WIDGET = "widget"
+    }
+}
 
 /** How a single day is drawn. */
 enum class DayKind {
@@ -27,6 +38,12 @@ enum class DayKind {
      * Drawn as a small beat ([Heartbeat.REVIVED_HEIGHT]) in the CPR colour.
      */
     REVIVED,
+
+    /**
+     * A paused day (Paused days / "I was unwell"): not a miss. Like [REVIVED] it bridges the streak without
+     * adding to it, and it is left out of the hit rate.
+     */
+    PAUSED,
 }
 
 /** Long-streak stage of a single beat, by its position in its streak. */
@@ -98,6 +115,7 @@ object Heartbeat {
         logs: Collection<BeatLog>,
         today: LocalDate,
         revived: Set<LocalDate> = emptySet(),
+        paused: Set<LocalDate> = emptySet(),
     ): List<Day> {
         if (today.isBefore(start)) return emptyList()
         val byDate = logs.associateBy { it.date }
@@ -114,6 +132,8 @@ object Heartbeat {
             } else if (d == today) {
                 // A pending today does not break the running streak.
                 out += Day(d, DayKind.PENDING, 0, 0f, null, false, null)
+            } else if (d in paused) {
+                out += Day(d, DayKind.PAUSED, 0, 0f, null, false, null)
             } else if (d in revived && bank > 0) {
                 bank--
                 out += Day(d, DayKind.REVIVED, 0, REVIVED_HEIGHT, null, false, null)
@@ -160,18 +180,18 @@ object StatsCalculator {
 
     fun compute(days: List<Day>, journeyLength: Int = JOURNEY_DAYS): Stats {
         val beats = days.count { it.kind == DayKind.BEAT }
-        val counted = days.count { it.kind != DayKind.PENDING }
+        val counted = days.count { it.kind != DayKind.PENDING && it.kind != DayKind.PAUSED }
         var best = 0
         var run = 0
         for (d in days) {
             when (d.kind) {
                 DayKind.BEAT -> { run++; best = max(best, run) }
                 DayKind.SKIPPED -> run = 0
-                DayKind.PENDING, DayKind.REVIVED -> Unit // revived bridges: keeps the run, adds nothing
+                DayKind.PENDING, DayKind.REVIVED, DayKind.PAUSED -> Unit // bridges: keeps the run, adds nothing
             }
         }
         val byWeekday = DayOfWeek.values().associateWith { dow ->
-            val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING }
+            val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING && it.kind != DayKind.PAUSED }
             WeekdayStat(ofDay.count { it.kind == DayKind.BEAT }, ofDay.size)
         }
         // Capped: a start picked up to 364 days back must never read "Day 366 of 365".

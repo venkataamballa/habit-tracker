@@ -86,6 +86,7 @@ object MiniRing {
                     arcPoints(pts, k, 0.27f, 0.73f, includeFirst = true)
                     strokes += Stroke(Kind.SKIPPED, k, pts.toFloatArray())
                 }
+                DayKind.PAUSED -> Unit
                 DayKind.PENDING -> {
                     val pts = ArrayList<Float>()
                     arcPoints(pts, k, 0.1f, 0.9f, includeFirst = true)

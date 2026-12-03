@@ -53,7 +53,7 @@ object HeartRules {
                 }
                 DayKind.REVIVED -> bank = (bank - 1).coerceAtLeast(0)
                 DayKind.SKIPPED -> pos = 0
-                DayKind.PENDING -> Unit
+                DayKind.PENDING, DayKind.PAUSED -> Unit
             }
         }
         val last = days.lastOrNull()
@@ -94,7 +94,7 @@ object HeartRules {
                     bank--
                 }
                 DayKind.SKIPPED -> pos = 0
-                DayKind.PENDING -> Unit
+                DayKind.PENDING, DayKind.PAUSED -> Unit
             }
         }
         return true

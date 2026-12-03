@@ -240,6 +240,13 @@ class OrbitGeometry(
     /** Scale of the small wiggles around a spike (|v| < 0.5): 1 at beatScale >= 0.75, 0 at 0.25. */
     private val wiggle: Float = ((this.beatScale - MIN_BEAT_SCALE) / 0.5f).coerceIn(0f, 1f)
 
+    /**
+     * On rings with fewer than [NARROW_BELOW] slots a beat keeps its normal width, centred in its slot
+     * (otherwise one beat of a 7-day ring would span a seventh of the circle).
+     */
+    // Declared before init so it is set when the lines are built.
+    private val beatWidth: Double = if (slots < NARROW_BELOW) slots.toDouble() / NARROW_BELOW else 1.0
+
     /** Spike height in px for a beat of relative [height] (0 for no beat); see [visualHeight]. */
     fun spikeFor(height: Float): Float =
         if (height <= 0f) 0f else max(spikeAmplitude * visualHeight(height), amplitude * MIN_SPIKE)
@@ -279,6 +286,9 @@ class OrbitGeometry(
     val echoBeats: List<BeatShape>
 
     val skipped: List<SkippedArc>
+
+    /** Paused days: a short, quiet arc (not ice blue: a pause is not a miss). */
+    val paused: List<SkippedArc>
 
     /** Null only when the ring is empty. */
     val today: TodayShape?
@@ -387,6 +397,14 @@ class OrbitGeometry(
 
         // ---- skipped arcs ----
         skipped = (0 until histCount).filter { days[it].kind == DayKind.SKIPPED }.map { k ->
+            val p = ArrayList<Float>()
+            val s = point((k + MISS_FROM) * slotAngle, radius)
+            p += s.x; p += s.y
+            appendArc(p, k.toDouble(), MISS_FROM, MISS_TO)
+            SkippedArc(k, days[k], Polyline(p.toFloatArray()), point((k + 0.5) * slotAngle, radius))
+        }
+
+        paused = (0 until histCount).filter { days[it].kind == DayKind.PAUSED }.map { k ->
             val p = ArrayList<Float>()
             val s = point((k + MISS_FROM) * slotAngle, radius)
             p += s.x; p += s.y
@@ -565,14 +583,17 @@ class OrbitGeometry(
 
     private fun markerAt(slot: Int, height: Float, tier: Tier?): Pt {
         val kp = keypoints(tier)
-        val peakF = kp.maxByOrNull { it.second }!!.first
+        val peakF = narrow(kp.maxByOrNull { it.second }!!.first).toFloat()
         return point((slot + peakF) * slotAngle, radius + spikeFor(height) + amplitude * MARKER_GAP)
     }
 
     private fun peakOf(k: Double, a: Float, kp: List<Pair<Float, Float>>): Pt {
         val (f, v) = kp.maxByOrNull { it.second }!!
-        return point((k + f) * slotAngle, radius + v * a)
+        return point((k + narrow(f)) * slotAngle, radius + v * a)
     }
+
+
+    private fun narrow(f: Float): Double = 0.5 + (f - 0.5) * beatWidth
 
     /** Flat arc on the ring within slot [k], from fraction [f0] to [f1] (start point not added). */
     private fun appendArc(out: MutableList<Float>, k: Double, f0: Double, f1: Double) {
@@ -589,16 +610,17 @@ class OrbitGeometry(
     private fun appendBeat(out: MutableList<Float>, k: Double, a: Float, kp: List<Pair<Float, Float>>) {
         var pf = 0.0
         var pv = 0f
-        for ((f, v) in kp) {
+        for ((f0, v) in kp) {
+            val f = if (f0 >= 1f) 1.0 else narrow(f0)
             if (pv == 0f && v == 0f) {
-                appendArc(out, k, pf, f.toDouble())
+                appendArc(out, k, pf, f)
             } else {
                 // Spikes (|v| >= 0.5) use the full beat height; the small wiggles fade with a low beatScale.
                 val h = if (abs(v) >= 0.5f) v * a else v * a * wiggle
                 val p = point((k + f) * slotAngle, radius + h)
                 out += p.x; out += p.y
             }
-            pf = f.toDouble()
+            pf = f
             pv = v
         }
     }
@@ -627,6 +649,9 @@ class OrbitGeometry(
 
         /** Lowest beatScale; see the class doc. */
         const val MIN_BEAT_SCALE = 0.25f
+
+        /** Rings with fewer slots than this draw each beat at normal width in the middle of its slot. */
+        const val NARROW_BELOW = 12
 
         /**
          * Day.height (0.35..1 over a streak's first 7 beats) is drawn compressed into [VISUAL_FLOOR]..1, so the
