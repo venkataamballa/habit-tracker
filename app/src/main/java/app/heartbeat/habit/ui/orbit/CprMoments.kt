@@ -180,7 +180,7 @@ private fun OrbitGeometry.at(slot: Float, r: Float = radius): Offset {
 private fun OrbitGeometry.k() = radius / 130f
 
 /** A saved day: still a gap (f = 0), a beat rising (0..1), or the full revived beat (1). */
-private fun Sketch.savedDay(geo: OrbitGeometry, slot: Int, f: Float, gold: Boolean) {
+private fun Sketch.savedDay(geo: OrbitGeometry, slot: Int, f: Float, isGold: Boolean) {
     val k = geo.k()
     val amp = geo.spikeFor(Heartbeat.REVIVED_HEIGHT)
     if (f <= 0f) {
@@ -191,9 +191,9 @@ private fun Sketch.savedDay(geo: OrbitGeometry, slot: Int, f: Float, gold: Boole
     val p = poly(40) { j -> val t = j / 40f; geo.at(slot + t, geo.radius + a * ecg(t)) }
     if (f < 1f) stroke(p, h2, 3.4f * k, .5f + .5f * f)
     else {
-        stroke(p, if (gold) gold else h1, 7f * k, .25f)
-        stroke(p, if (gold) gold else h1, 2.6f * k)
-        if (!gold) for (i in 0 until 3) {
+        stroke(p, if (isGold) gold else h1, 7f * k, .25f)
+        stroke(p, if (isGold) gold else h1, 2.6f * k)
+        if (!isGold) for (i in 0 until 3) {
             val fr = .3f + .2f * i
             val a0 = geo.at(slot + fr, geo.radius - 4f * k); val b0 = geo.at(slot + fr + .08f, geo.radius + 4f * k)
             line(a0.x, a0.y, b0.x, b0.y, h2, 1.3f * k, .9f)
