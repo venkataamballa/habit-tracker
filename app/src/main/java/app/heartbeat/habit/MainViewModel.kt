@@ -56,6 +56,9 @@ sealed interface Screen {
     data object Appearance : Screen
     data object Comeback : Screen
 
+    /** Day 1, right after Start: hold to give the first beat. */
+    data object FirstBeat : Screen
+
     /** Today's ritual. [replay] plays it again without logging (Revived quietly · Replay, ? cards). */
     data class RitualScreen(val ritual: Ritual, val replay: Boolean = false) : Screen
 }
@@ -295,10 +298,15 @@ class MainViewModel(
 
     fun saveHabit(habit: Habit) {
         val cleaned = habit.copy(name = habit.name.trim())
+        val isNew = uiState.value is MainUiState.FirstRun
         viewModelScope.launch {
             repo.saveHabit(cleaned)
             ReminderScheduler.schedule(app, cleaned.reminderTime)
-            _screen.value = if (_screen.value == Screen.Settings) Screen.Settings else Screen.Orbit
+            _screen.value = when {
+                _screen.value == Screen.Settings -> Screen.Settings
+                isNew && !cleaned.startDate.isAfter(AppClock.today()) -> Screen.FirstBeat
+                else -> Screen.Orbit
+            }
         }
     }
 

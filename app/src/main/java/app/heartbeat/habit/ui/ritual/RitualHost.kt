@@ -135,7 +135,15 @@ fun RitualHost(
             }
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClose)
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        ritual.title + if (replay) " · replay" else "",
+                        color = Accent.text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("${data.name} · ${data.dayLine}", color = Accent.textSecondary, fontSize = 12.sp, maxLines = 1)
+                }
                 Text(
                     "?",
                     color = Accent.textSecondary,

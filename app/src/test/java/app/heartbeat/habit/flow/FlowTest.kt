@@ -93,6 +93,9 @@ class FlowTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("Read 10 pages")
         pump()
         tapText("Start")
+        waitFor("First beat after Start") { has("Not now") }
+        shot("flow-01b-first-beat")
+        tapText("Not now")
         waitFor("Orbit after Start") { has("Log today's beat") }
         val habit = runBlocking { repo().habit.first() }
         assertNotNull(habit)

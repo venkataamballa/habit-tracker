@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.geometry.Offset
 import app.heartbeat.core.ComebackTier
 import app.heartbeat.core.DayKind
 import app.heartbeat.core.HeartLabel
@@ -139,6 +140,10 @@ fun OrbitScreen(
     var noteDay by remember { mutableStateOf<LocalDate?>(null) }
     var showHeart by remember { mutableStateOf(false) }
     var momentText by remember { mutableStateOf<String?>(null) }
+    /** Today's slot while the Lub-dub moment plays (7 in a row). */
+    var lubDubSlot by remember { mutableStateOf<Int?>(null) }
+    var dayShown by remember { mutableStateOf(state.today) }
+    var midnight by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val openStats by rememberUpdatedState(actions.onOpenStats)
     val latestLogged by rememberUpdatedState(state.todayLogged)
@@ -207,6 +212,7 @@ fun OrbitScreen(
             if (phase == CheckInPhase.IDLE) timeline.snapTo(0f)
             val s = latestState
             if (log && s.todayLogged) {
+                if (s.lubDubToday && !reduced) lubDubSlot = s.ring.lastIndex
                 momentText = when {
                     s.lubDubToday && s.cprHeld > 0 -> "Lub-dub · 7 in a row earned a CPR (${s.cprHeld} of 3)"
                     s.lubDubToday -> "Lub-dub · 7 in a row. Your CPR is full (3 of 3)"
@@ -247,6 +253,14 @@ fun OrbitScreen(
 
     LaunchedEffect(state.replayTick) {
         if (state.replayTick > 0 && state.todayLogged) play(log = false, source = "")
+    }
+    LaunchedEffect(state.today) {
+        if (state.today != dayShown) {
+            dayShown = state.today
+            midnight = true
+            delay(4_000)
+            midnight = false
+        }
     }
     LaunchedEffect(momentText) {
         if (momentText != null) {
@@ -305,9 +319,13 @@ fun OrbitScreen(
         val cyDp = ringTop + avail / 2f
         val cxDp = widthDp / 2f
 
-        val geo = remember(state.ring, state.slots, state.beatScale, widthDp, heightDp, density, cueShown) {
+        // While a CPR moment plays, its saved days show as the gap it fills.
+        val savingDates = cprEvent?.dates
+        val geo = remember(state.ring, state.slots, state.beatScale, widthDp, heightDp, density, cueShown, savingDates) {
             OrbitGeometry(
-                ring = state.ring,
+                ring = if (savingDates == null) state.ring else state.ring.map { d ->
+                    if (d.date in savingDates) d.copy(kind = DayKind.SKIPPED, height = 0f, streakPosition = 0, tier = null, milestone = null) else d
+                },
                 cx = cxDp * density,
                 cy = cyDp * density,
                 radius = radiusDp * density,
@@ -534,11 +552,15 @@ fun OrbitScreen(
             )
         }
 
+        val chipAt = Offset(geo.cx + 52f * u, (headerTop + 48f + (if (cueShown) 20f else 0f) + 19f) * density)
+        lubDubSlot?.let { slot -> app.heartbeat.habit.ui.moments.LubDubLayer(geo, slot, chipAt, onDone = { lubDubSlot = null }) }
+        app.heartbeat.habit.ui.moments.MidnightChip(midnight, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
         if (cprEvent != null) {
             CprMomentLayer(
                 event = cprEvent,
                 geo = geo,
                 u = u,
+                chip = chipAt,
                 reduced = reduced,
                 firstTime = "moment:${cprEvent.moment.key}" !in seen,
                 onSeen = { actions.onSeen("moment:${cprEvent.moment.key}") },
@@ -578,9 +600,10 @@ fun OrbitScreen(
     if (state.checkDue && phase == CheckInPhase.SETTLED) {
         AutomaticityDialog(onAnswer = actions.onAnswerCheck, onDismiss = actions.onDismissCheck)
     } else if (state.fullHeartDue && phase == CheckInPhase.SETTLED) {
-        FullHeartDialog(
+        app.heartbeat.habit.ui.moments.FullHeartScreen(
+            strip = state.heartStrip,
+            days = state.dayNumber,
             endless = state.endless,
-            beats = state.totalBeats,
             onKeepBeating = actions.onKeepBeating,
             onNewHabit = actions.onNewHabit,
             onDismiss = actions.onDismissFullHeart,

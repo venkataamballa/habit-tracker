@@ -352,11 +352,9 @@ class Sketch(
     }
 
     // ---------------- shared chrome ----------------
-    /** Habit name and "Day N of L"; Back and ? sit over the corners. */
-    fun hdr(name: String, dayLine: String) {
-        text(64f, 92f, 17f, name, weight = 600)
-        text(330f, 92f, 13f, dayLine, t2, anchor = Anchor.END)
-    }
+    /** Habit name and "Day N of L": the ritual host draws them in its top bar, so the scene leaves room. */
+    @Suppress("UNUSED_PARAMETER")
+    fun hdr(name: String, dayLine: String) = Unit
 
     fun badge(st: Badge, label: String? = null, x: Float = 24f, y: Float = 118f, w: Float = 150f, beat: Float = 0f) {
         val (t, col) = when (st) {

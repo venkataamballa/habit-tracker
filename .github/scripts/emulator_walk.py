@@ -99,8 +99,11 @@ def main():
     shot("02-name-typed")
     tap_text("Start")
     time.sleep(2)
-    shot("03-orbit-day1")
-    tap_text("Log today", exact=False)
+    shot("03-first-beat")
+    # Hold 1.5 s on the flat line, then let go: the first beat fires and curls into the ring.
+    sh("shell", "input", "swipe", str(w // 2), str(int(h * 0.5)), str(w // 2), str(int(h * 0.5)), "1500")
+    time.sleep(0.6)
+    shot("03b-first-beat-fires")
     time.sleep(4)
     shot("04-day1-logged")
 

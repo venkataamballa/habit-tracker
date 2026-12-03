@@ -48,4 +48,7 @@ data class OrbitUiState(
     val replayTick: Int = 0,
     val showSeed: Boolean = false,
     val endless: Boolean = false,
+    /** Every day of this heart as G / R / P, for Full heart's unrolled year. */
+    val heartStrip: String = "",
+    val dayNumber: Int = 1,
 )

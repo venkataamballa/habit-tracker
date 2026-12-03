@@ -116,6 +116,15 @@ fun orbitState(h: HomeState): OrbitUiState {
         replayTick = DevOverrides.replayTick,
         showSeed = devOn && DevOverrides.showSeed,
         endless = h.habit.lengthDays == null,
+        heartStrip = r.heartDays.joinToString("") { d ->
+            when (d.kind) {
+                app.heartbeat.core.DayKind.SKIPPED -> "R"
+                app.heartbeat.core.DayKind.PAUSED -> "P"
+                app.heartbeat.core.DayKind.PENDING -> ""
+                else -> "G"
+            }
+        },
+        dayNumber = r.dayNumber,
     )
 }
 
@@ -214,6 +223,12 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                 onChange = viewModel::setLook,
                                 onBack = { viewModel.back() },
                             )
+                            Screen.FirstBeat -> app.heartbeat.habit.ui.moments.FirstBeatScreen(
+                                name = home.habit.name,
+                                lengthLine = home.report.dayLine.substringAfter(" of ", "").let { if (it.isEmpty()) "No end date" else "$it days, one beat at a time" },
+                                onLog = { viewModel.logToday() },
+                                onDone = { viewModel.navigate(Screen.Orbit) },
+                            )
                             Screen.Comeback -> ComebackScreen(
                                 home = home,
                                 onRitualsOn = viewModel::setRitualsOn,
@@ -240,6 +255,7 @@ private fun screenTitle(s: Screen): String = when (s) {
     Screen.History -> "History"
     Screen.Appearance -> "Appearance"
     Screen.Comeback -> "Comeback rituals"
+    Screen.FirstBeat -> "First beat"
     is Screen.RitualScreen -> "Ritual: ${s.ritual.title}" + if (s.replay) " (replay)" else ""
 }
 
