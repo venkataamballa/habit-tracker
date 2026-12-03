@@ -310,6 +310,13 @@ internal fun FullHeartScreen(strip: String, days: Int, endless: Boolean, onKeepB
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "$days days, gaps and all. This heart is yours." }) {
             frame(ThemeState.palette, measurer, top = 120f) { restingHeart(strip, clock(), days) }
         }
+        Text(
+            if (endless) "A year of heartbeats" else "Full heart",
+            color = Accent.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp),
+        )
         AnimatedVisibility(ready, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(

@@ -189,14 +189,14 @@ class FlowTest {
         open()
         tapLog("Log today's beat")
         // Day 66 is also a habit-check day: that card comes first.
-        waitFor("check or full heart") { has("How automatic does it feel?") || has("Keep it beating") }
+        waitFor("check or full heart") { has("How automatic does it feel?") || has("Full heart") }
         if (has("Not now")) {
             tapText("Not now")
             pump()
         }
-        waitFor("Full heart") { has("Keep it beating") }
+        waitFor("Full heart") { has("Keep this heart beating") }
         shot("flow-08-full-heart")
-        tapText("Keep it beating")
+        tapText("Keep this heart beating")
         waitFor("endless") { runBlocking { repo().habit.first()?.lengthDays } == null }
     }
 
