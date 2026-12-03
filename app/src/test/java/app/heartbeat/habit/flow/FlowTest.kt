@@ -149,7 +149,7 @@ class FlowTest {
         open()
         waitFor("pacemaker day") { has("Log today's beat") }
         shot("flow-gap7-next-day-pacemaker")
-        tapLog("Log today's beat")
+        tapText("Log today's beat")
         // Pacemaker days open the three-taps-in-time screen; its "Just log today" still logs as Pacemaker.
         waitFor("pacemaker screen") { has("Just log today") }
         tapText("Just log today")
