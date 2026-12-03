@@ -36,3 +36,14 @@ object WidgetUpdates {
         }
     }
 }
+
+/** Fire-and-forget widget refresh (dev panel, settings). */
+fun refreshWidgetsAsync(context: Context) {
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        try {
+            refreshWidgets(context)
+        } catch (e: Exception) {
+            Log.w("WidgetUpdates", "Widget refresh failed", e)
+        }
+    }
+}

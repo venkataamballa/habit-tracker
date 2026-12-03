@@ -12,19 +12,28 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.heartbeat.core.BeatLog
-import app.heartbeat.core.HeartRules
-import app.heartbeat.core.Heartbeat
-import app.heartbeat.core.StatsCalculator
+import app.heartbeat.core.Ritual
 import app.heartbeat.habit.HeartbeatApp
+import app.heartbeat.habit.HomeBuilder
+import app.heartbeat.habit.HomeState
 import app.heartbeat.habit.MainActivity
+import app.heartbeat.habit.orbitState
 import app.heartbeat.habit.data.Habit
+import app.heartbeat.habit.data.PrefsState
 import app.heartbeat.habit.data.ServiceLocator
+import app.heartbeat.habit.ui.history.HistoryScreen
+import app.heartbeat.habit.ui.orbit.OrbitActions
 import app.heartbeat.habit.ui.orbit.OrbitScreen
-import app.heartbeat.habit.ui.orbit.OrbitUiState
+import app.heartbeat.habit.ui.ritual.RitualHost
+import app.heartbeat.habit.ui.setup.AppearanceScreen
+import app.heartbeat.habit.ui.setup.ComebackScreen
 import app.heartbeat.habit.ui.setup.FirstRunScreen
+import app.heartbeat.habit.ui.setup.SettingsActions
 import app.heartbeat.habit.ui.setup.SettingsScreen
 import app.heartbeat.habit.ui.stats.StatsScreen
 import app.heartbeat.habit.ui.theme.Accent
+import app.heartbeat.habit.ui.theme.Palettes
+import app.heartbeat.habit.ui.theme.ThemeState
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -78,30 +87,42 @@ class AppSmokeTest {
     @Test fun orbit_day1() = shot("orbit-day1", orbit(start = today, logged = emptyList()))
     @Test fun orbit_day1_logged() = shot("orbit-day1-logged", orbit(start = today, logged = listOf(today)))
     @Test fun orbit_day18_mixed() = shot("orbit-day18", orbit(start = today.minusDays(17), logged = pattern(18, "GRGGGGGGGRGGGGRGR-")))
-    @Test fun orbit_day45_glow() = shot("orbit-day45", orbit(start = today.minusDays(44), logged = (1L..44L).map { today.minusDays(it) }))
-    @Test fun orbit_day120_echo_low() = shot("orbit-day120-scale25", orbit(start = today.minusDays(119), logged = (0L..119L).map { today.minusDays(it) }, scale = 0.25f))
-
-    /** 21 beats earn 3 CPRs, day 22 revived (2 left), two more beats, yesterday missed: FLATLINE. */
-    @Test fun orbit_flatline_cpr_revived() = shot(
-        "orbit-flatline-cpr",
-        orbit(
-            start = today.minusDays(25),
-            logged = pattern(26, "G".repeat(21) + "RGGR-"),
-            revived = setOf(today.minusDays(4)),
-        ),
-    )
+    @Test fun orbit_day45_laps() = shot("orbit-day45", orbit(start = today.minusDays(44), logged = (1L..44L).map { today.minusDays(it) }))
+    @Test fun orbit_day120_low() = shot("orbit-day120-scale25", orbit(start = today.minusDays(119), logged = (0L..119L).map { today.minusDays(it) }, scale = 0.25f))
+    @Test fun orbit_gap3_ritual() = shot("orbit-gap3", orbit(start = today.minusDays(12), logged = pattern(13, "GGGGGGGGGRRR-")))
+    @Test fun orbit_gap9_ember() = shot("orbit-gap9-ember", orbit(start = today.minusDays(14), logged = pattern(15, "GGGGGRRRRRRRRR-")))
+    @Test fun orbit_light() = shot("orbit-light", true, orbit(start = today.minusDays(17), logged = pattern(18, "GRGGGGGGGRGGGGRGR-")))
 
     @Test fun firstRun() = shot("first-run") { FirstRunScreen(onDone = {}) }
 
-    @Test
-    fun stats() {
-        val days = Heartbeat.days(today.minusDays(17), pattern(18, "GRGGGGGGGRGGGGRGR-").map { BeatLog(it) }, today)
-        shot("stats") { StatsScreen(StatsCalculator.compute(days), "Read 20 pages", onBack = {}) }
+    @Test fun stats() {
+        val h = home(today.minusDays(17), pattern(18, "GRGGGGGGGRGGGGRGR-"))
+        shot("stats") { StatsScreen(h.stats, h.habit.name, h, onBack = {}) }
     }
 
-    @Test
-    fun settings() = shot("settings") {
-        SettingsScreen(Habit("Read 20 pages", today.minusDays(10), LocalTime.of(20, 0)), onSave = {}, onRestart = {}, onBack = {}, beatScale = 0.6f)
+    @Test fun history() {
+        val h = home(today.minusDays(70), (1L..70L).filter { it % 5 != 0L }.map { today.minusDays(it) })
+        shot("history") { HistoryScreen(h, onBack = {}) }
+    }
+
+    @Test fun settings() = shot("settings") { SettingsScreen(home(today.minusDays(10), emptyList()), SettingsActions()) }
+
+    @Test fun appearance() = shot("appearance") { AppearanceScreen("amber", "system", onChange = { _, _ -> }, onBack = {}) }
+
+    @Test fun comeback() {
+        val h = home(today.minusDays(10), emptyList())
+        shot("comeback") {
+            ComebackScreen(h, onRitualsOn = {}, onTapInstead = {}, onCprMoment = {}, onPause = {}, onEndPause = {}, onUnwell = {}, onBack = {})
+        }
+    }
+
+    @Test fun rituals() {
+        val h = home(today.minusDays(12), pattern(13, "GGGGGGGGGRRR-"))
+        Ritual.entries.forEach { r ->
+            shot("ritual-${r.key}") {
+                RitualHost(r, replay = false, home = h, onRemember = {}, onComplete = {}, onSeen = {}, onFixDay = {}, onClose = {})
+            }
+        }
     }
 
     // ---- helpers ----
@@ -110,32 +131,23 @@ class AppSmokeTest {
     private fun pattern(n: Int, p: String): List<LocalDate> =
         (0 until n).filter { p[it] == 'G' }.map { today.minusDays((n - 1 - it).toLong()) }
 
-    private fun orbit(
-        start: LocalDate,
-        logged: List<LocalDate>,
-        scale: Float = 1f,
-        revived: Set<LocalDate> = emptySet(),
-    ): @Composable () -> Unit = {
-        val days = Heartbeat.days(start, logged.map { BeatLog(it) }, today, revived)
-        val stats = StatsCalculator.compute(days)
-        OrbitScreen(
-            state = OrbitUiState(
-                habitName = "Read 20 pages",
-                dayNumber = stats.dayNumber,
-                journeyLength = stats.journeyLength,
-                ring = Heartbeat.ring(days),
-                totalBeats = stats.totalBeats,
-                currentStreak = stats.currentStreak,
-                todayLogged = stats.todayLogged,
-                today = today,
-                beatScale = scale,
-                heart = HeartRules.status(days),
-            ),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
+    private fun home(start: LocalDate, logged: List<LocalDate>, scale: Float = 1f): HomeState =
+        HomeBuilder.build(
+            Habit("Read 20 pages", start, LocalTime.of(20, 0), cue = "After dinner"),
+            logged.map { BeatLog(it) },
+            emptyList(),
+            PrefsState(beatScale = scale),
+            today,
         )
+
+    private fun orbit(start: LocalDate, logged: List<LocalDate>, scale: Float = 1f): @Composable () -> Unit = {
+        OrbitScreen(state = orbitState(home(start, logged, scale)), actions = OrbitActions())
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, content: @Composable () -> Unit) = shot(name, false, content)
+
+    private fun shot(name: String, light: Boolean, content: @Composable () -> Unit) {
+        ThemeState.palette = if (light) Palettes.AmberLight else Palettes.Amber
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Surface(Modifier.fillMaxSize(), color = Accent.background, contentColor = Accent.text) {

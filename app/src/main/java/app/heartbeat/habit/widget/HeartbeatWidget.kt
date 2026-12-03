@@ -111,7 +111,7 @@ class HeartbeatWidget : GlanceAppWidget() {
     /** Emits today's date now and again just after each local midnight. */
     private fun today(): Flow<LocalDate> = flow {
         while (true) {
-            emit(LocalDate.now())
+            emit(app.heartbeat.habit.data.AppClock.today())
             delay(Journey.millisUntilNextMidnight(ZonedDateTime.now()))
         }
     }

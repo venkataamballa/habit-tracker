@@ -27,7 +27,7 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             val habit = repo.habit.first() ?: return Result.success() // no habit: nothing to remind, chain ends
             time = habit.reminderTime ?: return Result.success() // reminder turned off: chain ends
 
-            val today = LocalDate.now()
+            val today = app.heartbeat.habit.data.AppClock.today()
             if (!today.isBefore(habit.startDate) && !repo.isLogged(today)) {
                 ReminderNotifications.show(context, habit.name)
             }

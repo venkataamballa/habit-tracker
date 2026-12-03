@@ -1,25 +1,51 @@
 package app.heartbeat.habit.ui.orbit
 
+import app.heartbeat.core.ComebackTier
 import app.heartbeat.core.Day
+import app.heartbeat.core.HeartLabel
 import app.heartbeat.core.HeartState
 import app.heartbeat.core.HeartStatus
+import app.heartbeat.core.PulseParams
+import app.heartbeat.core.Ritual
 import java.time.LocalDate
 
-/** Everything the Orbit screen draws. Built by MainViewModel from Heartbeat / StatsCalculator. */
+/** Everything the Orbit screen draws. Built from the view model's HomeState (see [orbitState]). */
 data class OrbitUiState(
     val habitName: String,
-    /** 1-based day of the journey ("Day N of 365"). */
-    val dayNumber: Int,
-    val journeyLength: Int,
-    /** The most recent days (up to Heartbeat.RING_DAYS), oldest first; last one is today. */
+    /** The current lap's days (oldest first); the last one is today. */
     val ring: List<Day>,
-    /** Total beats in the whole journey (the big number). */
+    /** Slots on this lap's ring (30, or fewer for a short habit or the last lap). */
+    val slots: Int = 30,
+    /** Total beats since the habit began (the big number; Ember keeps them). */
     val totalBeats: Int,
     val currentStreak: Int,
     val todayLogged: Boolean,
     val today: LocalDate,
     /** How pronounced the heartbeat spikes are, 0.25..1 of full amplitude. Set in Settings. */
     val beatScale: Float = 1f,
-    /** Heart state and CPR bank (docs/HEART.md), from core HeartRules.status. Default keeps previews compiling. */
     val heart: HeartStatus = HeartStatus(HeartState.WAITING, 0, 7, false),
+    val dayLine: String = "",
+    val cue: String? = null,
+    val smallest: String? = null,
+    val label: HeartLabel = HeartLabel.STEADY,
+    val cprHeld: Int = 0,
+    val gap: Int = 0,
+    val tier: ComebackTier = ComebackTier.NONE,
+    /** Today's ritual (null = plain tap). Pacemaker is handled on Orbit itself. */
+    val ritual: Ritual? = null,
+    val pulse: PulseParams? = null,
+    /** CPR moment key per revived date. */
+    val revivedMarks: Map<LocalDate, String> = emptyMap(),
+    val stitched: Set<LocalDate> = emptySet(),
+    val finishedLaps: List<List<Day>> = emptyList(),
+    val lubDubToday: Boolean = false,
+    val fullCircleToday: Boolean = false,
+    val checkDue: Boolean = false,
+    val fullHeartDue: Boolean = false,
+    val quietReplay: Ritual? = null,
+    val reducedMotion: Boolean = false,
+    val slowMotion: Boolean = false,
+    val replayTick: Int = 0,
+    val showSeed: Boolean = false,
+    val endless: Boolean = false,
 )

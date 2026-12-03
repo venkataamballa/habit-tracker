@@ -26,7 +26,7 @@ jobs:
       - name: Build, unit tests and lint
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug 2>&1 | tee build.log
+          ./gradlew --no-daemon --stacktrace :core:test :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin :app:lintDebug 2>&1 | tee build.log
       - name: Report build errors as annotations
         if: failure()
         run: |

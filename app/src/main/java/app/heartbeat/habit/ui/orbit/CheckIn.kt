@@ -60,6 +60,7 @@ internal fun CheckInButton(
     height: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    idleLabel: String = "Log today’s beat",
 ) {
     val logged = phase != CheckInPhase.IDLE
     val background by animateColorAsState(
@@ -79,7 +80,7 @@ internal fun CheckInButton(
     )
     val shape = RoundedCornerShape(percent = 50)
     val label = when (phase) {
-        CheckInPhase.IDLE -> "Log today’s beat"
+        CheckInPhase.IDLE -> idleLabel
         CheckInPhase.RUNNING -> "Beat logged"
         CheckInPhase.SETTLED -> "Beat logged · undo"
     }
@@ -225,7 +226,7 @@ internal fun BeatCount(
             }
         }
         Text(
-            text = "beats logged",
+            text = "beats",
             color = Accent.text,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,

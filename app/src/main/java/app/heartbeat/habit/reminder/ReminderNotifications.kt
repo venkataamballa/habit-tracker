@@ -108,7 +108,7 @@ object ReminderNotifications {
         ServiceLocator.listeners += DataChangeListener { ctx ->
             scope.launch {
                 try {
-                    if (ServiceLocator.repository(ctx).isLogged(LocalDate.now())) cancel(ctx)
+                    if (ServiceLocator.repository(ctx).isLogged(app.heartbeat.habit.data.AppClock.today())) cancel(ctx)
                 } catch (e: Exception) {
                     Log.w(TAG, "Reminder check failed", e)
                 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.heartbeat.core.HabitLength
 import app.heartbeat.core.ReminderMath
 import app.heartbeat.core.SetupDates
 import app.heartbeat.habit.data.Habit
@@ -38,16 +39,31 @@ import java.time.LocalTime
  */
 @Composable
 fun FirstRunScreen(onDone: (Habit) -> Unit) {
-    val today = remember { LocalDate.now() }
+    val today = remember { app.heartbeat.habit.data.AppClock.today() }
     var name by rememberSaveable { mutableStateOf("") }
     var start by rememberSaveable { mutableStateOf(today) }
     var reminder by rememberSaveable { mutableStateOf<LocalTime?>(ReminderMath.DEFAULT_TIME) }
     var lastReminder by rememberSaveable { mutableStateOf(ReminderMath.DEFAULT_TIME) }
     var showDate by rememberSaveable { mutableStateOf(false) }
     var showTime by rememberSaveable { mutableStateOf(false) }
+    var cue by rememberSaveable { mutableStateOf("") }
+    var smallest by rememberSaveable { mutableStateOf("") }
+    var why by rememberSaveable { mutableStateOf("") }
+    var length by rememberSaveable { mutableStateOf<Int?>(HabitLength.DEFAULT) }
+    var showLength by rememberSaveable { mutableStateOf(false) }
     // The Start action is derived from saved state, so it survives rotation during the permission dialog.
     val gate = rememberNotificationGate(hintBeforeAsking = false) {
-        onDone(Habit(name = name.trim(), startDate = start, reminderTime = reminder))
+        onDone(
+            Habit(
+                name = name.trim(),
+                startDate = start,
+                reminderTime = reminder,
+                cue = cue.trim().ifEmpty { null },
+                smallest = smallest.trim().ifEmpty { null },
+                why = why.trim().ifEmpty { null },
+                lengthDays = length,
+            ),
+        )
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp)) {
@@ -57,18 +73,22 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
             Text("One habit.", color = Accent.text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text("One beat a day.", color = Accent.accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Caption("365 days. Every day you show up becomes a heartbeat on the ring.")
+            Caption("Your habit has a heart. Every day you show up is a beat; miss a few and it goes quiet, come back and it revives.")
 
             Spacer(Modifier.height(40.dp))
 
             // 2 · Name
             HabitNameField(value = name, onValueChange = { name = it })
+            OptionalField("When (optional)", "After I pour my coffee", cue) { cue = it }
+            OptionalField("Smallest version (optional)", "Just one push-up", smallest) { smallest = it }
+            OptionalField("Why it matters (optional)", "To feel strong", why) { why = it }
 
             Spacer(Modifier.height(24.dp))
 
             // 3 · When
             Group {
                 SettingRow(label = "Starts", value = SetupDates.label(start, today), onClick = { showDate = true })
+                SettingRow(label = "How long", value = HabitLength.title(length), onClick = { showLength = true })
                 ReminderRow(
                     time = reminder,
                     lastTime = lastReminder,
@@ -98,6 +118,17 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                 start = it
                 showDate = false
             },
+        )
+    }
+    if (showLength) {
+        HowLongDialog(
+            current = length,
+            dayNumber = 1,
+            onPick = {
+                length = it
+                showLength = false
+            },
+            onDismiss = { showLength = false },
         )
     }
     if (showTime) {

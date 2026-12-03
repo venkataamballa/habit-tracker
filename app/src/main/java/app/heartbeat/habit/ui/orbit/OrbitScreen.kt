@@ -7,20 +7,26 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -31,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,85 +60,91 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.heartbeat.core.BeatLog
+import app.heartbeat.core.ComebackTier
 import app.heartbeat.core.DayKind
-import app.heartbeat.core.HeartRules
+import app.heartbeat.core.HeartLabel
 import app.heartbeat.core.HeartState
-import app.heartbeat.core.Heartbeat
 import app.heartbeat.core.OrbitGeometry
-import app.heartbeat.core.StatsCalculator
+import app.heartbeat.core.Ritual
+import app.heartbeat.habit.CprEvent
 import app.heartbeat.habit.ui.theme.Accent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Reference frame of the prototype (390 x 844, minus status bar and gesture area). */
+/** Reference frame of the design (390 wide). */
 private const val REF_WIDTH = 390f
 private const val REF_MIN_HEIGHT = 760f
 
-/**
- * Ring centre sits this far between the header top and the button top. The prototype's 404 between 44 and
- * 730 (0.525) left a lot of empty space above the ring on real phones, so it sits a bit higher.
- */
-private const val RING_Y = 0.47f
-
-/**
- * Full spike height in reference units. The prototype's 54 was tuned for 18 slots; with 30 slots that
- * made a spiky sun with overlapping neighbours, so it is scaled by 18/30 (32.4), rounded up a little for
- * readability. Ring radius + amplitude + glow stays well inside the 195-unit half width.
- */
+/** Full spike height in reference units for a 130-unit ring. */
 private const val AMPLITUDE = 34f
 
+/** Everything Orbit can ask the app to do. */
+class OrbitActions(
+    val onLog: (source: String) -> Unit = {},
+    val onUndo: () -> Unit = {},
+    val onFixDay: (LocalDate) -> Unit = {},
+    val onUndoFix: (LocalDate) -> Unit = {},
+    val onOpenStats: () -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
+    val onOpenRitual: (Ritual, Boolean) -> Unit = { _, _ -> },
+    val onAnswerCheck: (List<Int>) -> Unit = {},
+    val onDismissCheck: () -> Unit = {},
+    val onKeepBeating: () -> Unit = {},
+    val onNewHabit: () -> Unit = {},
+    val onDismissFullHeart: () -> Unit = {},
+    val onDismissQuiet: () -> Unit = {},
+    val onCprEventDone: () -> Unit = {},
+    val onSeen: (String) -> Unit = {},
+)
+
 /**
- * Orbit home: the heartbeat ring, the big count and the check-in button.
- * Port of `docs/orbit-prototype.html` (see docs/BRIEF.md for the timeline).
+ * Orbit home (decided 3 Dec 2026): title, cue line, heart badge with CPR dots, day line, the ring with
+ * tree rings inside, the count, a hairline thread from 6 o'clock to the button. The check-in plays Relay A
+ * (trimmed) with today's pulse character and landing from the daily pulse engine.
  */
 @Composable
 fun OrbitScreen(
     state: OrbitUiState,
-    onLogToday: () -> Unit,
-    onUndoToday: () -> Unit,
-    onFixDay: (LocalDate) -> Unit,
-    onUndoFix: (LocalDate) -> Unit,
-    onOpenStats: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onReviveDay: (LocalDate) -> Unit = {},
-    onUndoRevive: (LocalDate) -> Unit = {},
+    actions: OrbitActions,
+    cprEvent: CprEvent? = null,
+    seen: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
-    // "Remove animations" can change while we are in the background: re-read it on every resume.
-    var reduced by remember(context) { mutableStateOf(animationsOff(context)) }
+    var systemReduced by remember(context) { mutableStateOf(animationsOff(context)) }
     LifecycleResumeEffect(context) {
-        reduced = animationsOff(context)
+        systemReduced = animationsOff(context)
         onPauseOrDispose { }
     }
+    val reduced = systemReduced || state.reducedMotion
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     val timeline = remember { Animatable(if (state.todayLogged) Timeline.END else 0f) }
-    var phase by remember {
-        mutableStateOf(if (state.todayLogged) CheckInPhase.SETTLED else CheckInPhase.IDLE)
-    }
+    var phase by remember { mutableStateOf(if (state.todayLogged) CheckInPhase.SETTLED else CheckInPhase.IDLE) }
     val runJob = remember { arrayOfNulls<Job>(1) }
     var rollFrom by remember { mutableIntStateOf(state.totalBeats) }
     val loopClock = remember { mutableFloatStateOf(0f) }
-    var fixTarget by remember { mutableStateOf<LocalDate?>(null) }
+    var noteDay by remember { mutableStateOf<LocalDate?>(null) }
+    var showHeart by remember { mutableStateOf(false) }
+    var momentText by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val openStats by rememberUpdatedState(onOpenStats)
+    val openStats by rememberUpdatedState(actions.onOpenStats)
     val latestLogged by rememberUpdatedState(state.todayLogged)
-    // When the last log tap happened (System.nanoTime), or -1: the button ignores taps for a moment after it.
+    val latestState by rememberUpdatedState(state)
     val lastLogAt = remember { longArrayOf(-1L) }
 
-    // Follow the data when it changes from outside (logged from the widget, undone, a new day).
     LaunchedEffect(state.todayLogged, state.today) {
         if (state.todayLogged && phase == CheckInPhase.IDLE) {
             phase = CheckInPhase.SETTLED
@@ -145,7 +156,6 @@ fun OrbitScreen(
         }
     }
 
-    // Seconds since the current phase started: drives the idle and settled loops.
     LaunchedEffect(phase, reduced) {
         loopClock.floatValue = 0f
         if (reduced || phase == CheckInPhase.RUNNING) return@LaunchedEffect
@@ -160,19 +170,21 @@ fun OrbitScreen(
         return at >= 0L && System.nanoTime() - at < Timeline.TAP_GUARD_MS * 1_000_000L
     }
 
-    /** End state after a check-in: settled only if the data really says today is logged. */
     fun phaseFromState(): CheckInPhase = if (latestLogged) CheckInPhase.SETTLED else CheckInPhase.IDLE
 
-    fun logToday() {
+    /** Plays the check-in. [log] false replays it (dev) without logging. */
+    fun play(log: Boolean, source: String) {
         if (state.ring.isEmpty()) return
         lastLogAt[0] = System.nanoTime()
-        rollFrom = state.totalBeats
-        onLogToday()
+        if (log) {
+            rollFrom = state.totalBeats
+            actions.onLog(source)
+        } else {
+            rollFrom = (state.totalBeats - 1).coerceAtLeast(0)
+        }
         runJob[0]?.cancel()
         if (reduced) {
-            // No animation: jump to the end state. If the new state has not arrived yet this is IDLE,
-            // and the LaunchedEffect on state.todayLogged settles it as soon as it does.
-            phase = phaseFromState()
+            phase = if (log) phaseFromState() else CheckInPhase.SETTLED
             runJob[0] = scope.launch {
                 timeline.snapTo(if (phase == CheckInPhase.SETTLED) Timeline.END else 0f)
                 lubDub(haptic)
@@ -180,58 +192,83 @@ fun OrbitScreen(
             return
         }
         phase = CheckInPhase.RUNNING
+        val speed = (state.pulse?.speed ?: 1f) / (if (state.slowMotion) 4f else 1f)
         runJob[0] = scope.launch {
             timeline.snapTo(0f)
             launch {
-                delay(Timeline.HAPTIC_MS)
+                delay((Timeline.HAPTIC_MS / speed).toLong())
                 lubDub(haptic)
             }
             timeline.animateTo(
                 targetValue = Timeline.END,
-                animationSpec = tween(durationMillis = (Timeline.END * 1000f).roundToInt(), easing = LinearEasing),
+                animationSpec = tween(durationMillis = (Timeline.END * 1000f / speed).roundToInt(), easing = LinearEasing),
             )
-            phase = phaseFromState()
+            phase = if (log) phaseFromState() else CheckInPhase.SETTLED
             if (phase == CheckInPhase.IDLE) timeline.snapTo(0f)
+            val s = latestState
+            if (log && s.todayLogged) {
+                momentText = when {
+                    s.lubDubToday && s.cprHeld > 0 -> "Lub-dub · 7 in a row earned a CPR (${s.cprHeld} of 3)"
+                    s.lubDubToday -> "Lub-dub · 7 in a row. Your CPR is full (3 of 3)"
+                    s.fullCircleToday -> "Full circle · every beat of this ring"
+                    "card:orbit" !in seen -> "Each tap is one beat. The ring is this lap of 30 days; finished laps rest inside it."
+                    else -> null
+                }
+                if ("card:orbit" !in seen) actions.onSeen("card:orbit")
+            }
         }
     }
 
-    /** Runs [action] now, then offers Undo on a snackbar. */
     fun withUndo(message: String, action: () -> Unit, undo: () -> Unit) {
         action()
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(
-                message = message,
-                actionLabel = "Undo",
-                duration = SnackbarDuration.Short,
-            )
+            val result = snackbar.showSnackbar(message = message, actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) undo()
         }
     }
-
-    fun markDayDone(date: LocalDate) = withUndo("Beat added", { onFixDay(date) }, { onUndoFix(date) })
-
-    fun reviveDay(date: LocalDate) = withUndo("Heart revived", { onReviveDay(date) }, { onUndoRevive(date) })
 
     fun undoToday() {
         runJob[0]?.cancel()
         phase = CheckInPhase.IDLE
         scope.launch { timeline.snapTo(0f) }
-        onUndoToday()
+        actions.onUndo()
+    }
+
+    /** The main button / ring tap on a waiting day: a ritual day opens the ritual; otherwise the tap logs. */
+    fun checkIn() {
+        val r = state.ritual
+        if (r != null && r != Ritual.PACEMAKER) {
+            actions.onOpenRitual(r, false)
+        } else {
+            play(log = true, source = if (r == Ritual.PACEMAKER) Ritual.PACEMAKER.key else "tap")
+        }
+    }
+
+    LaunchedEffect(state.replayTick) {
+        if (state.replayTick > 0 && state.todayLogged) play(log = false, source = "")
+    }
+    LaunchedEffect(momentText) {
+        if (momentText != null) {
+            delay(5_000)
+            momentText = null
+        }
     }
 
     val pastLanding by remember { derivedStateOf { timeline.value >= Timeline.LANDED } }
     val landed = phase == CheckInPhase.SETTLED || (phase == CheckInPhase.RUNNING && pastLanding)
-    // A pending today does not break the streak, so once logged it is one longer.
     val streakNow = if (state.todayLogged) state.currentStreak else state.currentStreak + 1
     val notStarted = state.ring.isEmpty()
+    val ritualDay = state.ritual != null && state.ritual != Ritual.PACEMAKER && !state.todayLogged
     val status = when {
         notStarted -> "Your journey starts soon"
-        landed -> "Heart beating · streak $streakNow"
-        phase == CheckInPhase.RUNNING -> "Going round…"
+        landed && streakNow >= 7 -> "Strong rhythm · $streakNow in a row"
+        landed -> "Back in rhythm · $streakNow in a row"
+        phase == CheckInPhase.RUNNING -> " "
         state.totalBeats == 0 -> "Your first beat is waiting"
-        state.heart.state == HeartState.FLATLINE -> "Flatlined · one beat brings it back"
-        else -> "Today\u2019s beat keeps it alive"
+        state.ritual == Ritual.PACEMAKER -> "Finding its rhythm · tap along"
+        state.gap > 0 -> "Everyone misses days. One beat brings it back"
+        else -> "Today’s beat is waiting"
     }
     val bright = (if (phase == CheckInPhase.IDLE) state.currentStreak else streakNow) >= 30
 
@@ -239,7 +276,6 @@ fun OrbitScreen(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                // Swipe up anywhere opens Stats.
                 val threshold = 64.dp.toPx()
                 var total = 0f
                 detectVerticalDragGestures(
@@ -255,43 +291,56 @@ fun OrbitScreen(
         val density = LocalDensity.current.density
         val widthDp = maxWidth.value
         val heightDp = if (constraints.hasBoundedHeight) maxHeight.value else widthDp * 844f / REF_WIDTH
-        // dp per reference unit, and px per reference unit.
         val s = min(widthDp / REF_WIDTH, heightDp / REF_MIN_HEIGHT)
-        val u = s * density
-        val headerTop = 12f
+        val headerTop = 4f
+        val cueShown = !state.cue.isNullOrBlank() || !state.smallest.isNullOrBlank()
+        val headerH = 48f + (if (cueShown) 20f else 0f) + 34f + 20f
         val buttonHeight = max(52f, 58f * s)
         val buttonTop = heightDp - 20f - buttonHeight
-        val cyDp = headerTop + (buttonTop - headerTop) * RING_Y
+        val ringTop = headerTop + headerH + 8f
+        val avail = (buttonTop - 28f - ringTop).coerceAtLeast(160f)
+        val radiusDp = min(130f * s, avail / 2f - 38f * s).coerceAtLeast(70f)
+        val ringScale = radiusDp / (130f * s)
+        val u = s * density
+        val cyDp = ringTop + avail / 2f
         val cxDp = widthDp / 2f
 
-        val geo = remember(state.ring, state.beatScale, widthDp, heightDp, density) {
+        val geo = remember(state.ring, state.slots, state.beatScale, widthDp, heightDp, density, cueShown) {
             OrbitGeometry(
                 ring = state.ring,
                 cx = cxDp * density,
                 cy = cyDp * density,
-                radius = 130f * u,
-                amplitude = AMPLITUDE * u,
+                radius = radiusDp * density,
+                amplitude = AMPLITUDE * u * ringScale,
                 beatScale = state.beatScale,
+                slots = state.slots.coerceAtLeast(1),
             )
         }
         val paths = remember(geo) { OrbitPaths(geo) }
         val pens = remember(u) { OrbitPens(u) }
         val currentGeo by rememberUpdatedState(geo)
+        val extras = remember(state.pulse, state.revivedMarks, state.stitched, state.finishedLaps, geo, state.fullCircleToday, state.ritual) {
+            val bySlot = HashMap<Int, String>()
+            val stitchedSlots = HashSet<Int>()
+            geo.days.forEachIndexed { i, d ->
+                state.revivedMarks[d.date]?.let { bySlot[i] = it }
+                if (d.date in state.stitched) stitchedSlots += i
+            }
+            OrbitExtras(
+                pulse = state.pulse,
+                revivedMarks = bySlot,
+                stitchedSlots = stitchedSlots,
+                laps = state.finishedLaps.map { lap -> BooleanArray(lap.size) { lap[it].kind == DayKind.SKIPPED } },
+                fullCircle = state.fullCircleToday,
+                pacemaker = state.ritual == Ritual.PACEMAKER,
+            )
+        }
         val description = ringDescription(state)
-        // Accessibility, per skipped day: "Mark Tue 3 Dec as done" opens the sheet (both choices);
-        // "Revive Tue 3 Dec with CPR" (only with a CPR banked) revives it directly, with an Undo snackbar.
-        val cprLeft = state.heart.cprAvailable
-        val fixActions = remember(state.ring, cprLeft) {
-            state.ring.filter { it.kind == DayKind.SKIPPED }.flatMap { day ->
-                val label = fixDayLabel(day.date)
-                val mark = CustomAccessibilityAction("Mark $label as done") {
-                    fixTarget = day.date
+        val noteActions = remember(state.ring) {
+            state.ring.filter { it.kind == DayKind.SKIPPED }.map { day ->
+                CustomAccessibilityAction("About ${fixDayLabel(day.date)}") {
+                    noteDay = day.date
                     true
-                }
-                if (cprLeft > 0) {
-                    listOf(mark, CustomAccessibilityAction("Revive $label with CPR") { reviveDay(day.date); true })
-                } else {
-                    listOf(mark)
                 }
             }
         }
@@ -301,12 +350,24 @@ fun OrbitScreen(
                 .fillMaxSize()
                 .semantics {
                     contentDescription = description
-                    customActions = fixActions
+                    customActions = noteActions
                 }
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { offset ->
                         val g = currentGeo
-                        g.skippedSlotAt(offset.x, offset.y)?.let { k -> fixTarget = g.days[k].date }
+                        val k = g.slotAt(offset.x, offset.y)
+                        val st = latestState
+                        if (k != null) {
+                            val d = g.days[k]
+                            if (d.kind == DayKind.PENDING && !st.todayLogged && phase == CheckInPhase.IDLE && !tapGuarded()) {
+                                checkIn()
+                            } else {
+                                noteDay = d.date
+                            }
+                        } else if (st.finishedLaps.isNotEmpty()) {
+                            val r = hypot(offset.x - g.cx, offset.y - g.cy)
+                            if (r < g.radius * 0.9f && r > g.radius * 0.45f) actions.onOpenHistory()
+                        }
                     })
                 },
         ) {
@@ -319,68 +380,72 @@ fun OrbitScreen(
                 pens = pens,
                 stemFromY = buttonTop * density,
                 bright = bright,
-                flatlined = state.heart.state == HeartState.FLATLINE,
+                flatlined = state.gap > 0 && !state.todayLogged,
+                extras = extras,
             )
         }
 
-        // Header: habit name, "Day N of 365", settings.
-        Row(
+        // ---- header: stats · title · settings, then cue line, heart badge, day line ----
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = (24f * s).dp, end = (12f * s).dp, top = headerTop.dp)
-                .height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(top = headerTop.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HeartGlyph(
-                heart = state.heart,
-                phase = phase,
-                timeline = { timeline.value },
-                clock = { loopClock.floatValue },
-                reduced = reduced,
-                modifier = Modifier.padding(end = 10.dp),
-            )
-            Text(
-                text = state.habitName,
-                color = Accent.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            val journey = max(1, state.journeyLength)
-            Text(
-                text = "Day ${state.dayNumber.coerceIn(1, journey)} of $journey",
-                color = Accent.textSecondary,
-                fontSize = 13.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = "Open stats", role = Role.Button, onClick = onOpenStats)
-                    .semantics { contentDescription = "Stats" },
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(modifier = Modifier.size(22.dp)) { drawStatsBars(Accent.textSecondary) }
+                IconButtonBox("Stats", actions.onOpenStats) { drawStatsBars(Accent.textSecondary) }
+                Text(
+                    text = state.habitName,
+                    color = Accent.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButtonBox("Settings", actions.onOpenSettings) { drawGear(Accent.textSecondary) }
             }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = "Open settings", role = Role.Button, onClick = onOpenSettings)
-                    .semantics { contentDescription = "Settings" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(modifier = Modifier.size(22.dp)) { drawGear(Accent.textSecondary) }
+            if (cueShown) {
+                val cueLine = listOfNotNull(
+                    state.cue?.takeIf { it.isNotBlank() },
+                    state.smallest?.takeIf { it.isNotBlank() }?.let { "even $it counts" },
+                ).joinToString(" · ")
+                Text(
+                    text = cueLine,
+                    color = Accent.textSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(20.dp).padding(horizontal = 24.dp),
+                )
+            }
+            HeartBadge(
+                label = state.label,
+                cpr = state.cprHeld,
+                onClick = { showHeart = true },
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                text = state.dayLine,
+                color = Accent.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (state.showSeed && state.pulse != null) {
+                Text(
+                    text = "seed ${java.lang.Long.toHexString(state.pulse.seed).take(8)} · ${state.pulse.character.title} · ${state.pulse.landing.title}",
+                    color = Accent.textSecondary,
+                    fontSize = 10.sp,
+                )
             }
         }
 
-        // The big count in the middle of the ring.
-        // 108 at the reference width, never below 96 or above 128 (dp-based so font scale cannot overflow the ring).
-        val countDp = min(108f * s, 128f).coerceAtLeast(96f)
+        // ---- the count ----
+        val countDp = (radiusDp * 0.5f).coerceIn(44f, 72f)
         val countSize = with(LocalDensity.current) { countDp.dp.toSp() }
         BeatCount(
             phase = phase,
@@ -392,32 +457,94 @@ fun OrbitScreen(
             boxHeight = (countDp * 100f / 108f).dp,
             status = status,
             statusColor = if (landed) Accent.accent else Accent.textSecondary,
-            onClick = onOpenStats,
+            onClick = actions.onOpenStats,
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (cyDp - 78f * countDp / 108f).dp),
+                .padding(horizontal = 56.dp)
+                .offset(y = (cyDp - 62f * countDp / 108f - 10f).dp),
         )
 
-        if (!notStarted) CheckInButton(
-            phase = phase,
-            timeline = { timeline.value },
-            clock = { loopClock.floatValue },
-            reduced = reduced,
-            u = u,
-            height = buttonHeight.dp,
-            onClick = {
-                if (!tapGuarded()) when (phase) {
-                    CheckInPhase.IDLE -> logToday()
-                    CheckInPhase.SETTLED -> undoToday()
-                    CheckInPhase.RUNNING -> Unit
+        // ---- a card above the button: check-in questions, revived quietly, a moment ----
+        val cardText: String? = when {
+            momentText != null -> momentText
+            state.quietReplay != null && state.todayLogged -> "Revived quietly"
+            else -> null
+        }
+        if (cardText != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (buttonTop - 64f).dp)
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Accent.surface)
+                    .border(1.dp, Accent.line, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(cardText, color = Accent.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                val quiet = state.quietReplay
+                if (momentText == null && quiet != null) {
+                    Text(
+                        "Replay",
+                        color = Accent.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { actions.onOpenRitual(quiet, true) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        "×",
+                        color = Accent.textSecondary,
+                        fontSize = 16.sp,
+                        modifier = Modifier.clickable { actions.onDismissQuiet() }.padding(horizontal = 6.dp),
+                    )
                 }
-            },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = buttonTop.dp)
-                .padding(horizontal = (24f * s).dp)
-                .widthIn(max = 520.dp),
-        )
+            }
+        }
+
+        if (!notStarted) {
+            val idleLabel = when {
+                ritualDay && state.ritual == Ritual.EMBER -> "Light a new heart"
+                ritualDay -> "Bring your heart back"
+                else -> "Log today’s beat"
+            }
+            CheckInButton(
+                phase = phase,
+                timeline = { timeline.value },
+                clock = { loopClock.floatValue },
+                reduced = reduced,
+                u = u,
+                height = buttonHeight.dp,
+                idleLabel = idleLabel,
+                onClick = {
+                    if (!tapGuarded()) when (phase) {
+                        CheckInPhase.IDLE -> checkIn()
+                        CheckInPhase.SETTLED -> undoToday()
+                        CheckInPhase.RUNNING -> Unit
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = buttonTop.dp)
+                    .padding(horizontal = (24f * s).dp)
+                    .widthIn(max = 520.dp),
+            )
+        }
+
+        if (cprEvent != null) {
+            CprMomentLayer(
+                event = cprEvent,
+                geo = geo,
+                u = u,
+                reduced = reduced,
+                firstTime = "moment:${cprEvent.moment.key}" !in seen,
+                onSeen = { actions.onSeen("moment:${cprEvent.moment.key}") },
+                onDone = actions.onCprEventDone,
+            )
+        }
 
         SnackbarHost(
             hostState = snackbar,
@@ -425,29 +552,86 @@ fun OrbitScreen(
                 .align(Alignment.BottomCenter)
                 .padding(start = 16.dp, end = 16.dp, bottom = (20f + buttonHeight + 12f).dp),
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                containerColor = Accent.surface,
-                contentColor = Accent.text,
-                actionColor = Accent.accent,
-            )
+            Snackbar(snackbarData = data, containerColor = Accent.surface, contentColor = Accent.text, actionColor = Accent.accent)
         }
     }
 
-    fixTarget?.let { date ->
-        key(date) {
-            FixDaySheet(
-                date = date,
-                cprLeft = state.heart.cprAvailable,
-                onMarkDone = { markDayDone(date) },
-                onRevive = { reviveDay(date) },
-                onDismiss = { fixTarget = null },
+    noteDay?.let { date ->
+        val day = state.ring.firstOrNull { it.date == date }
+        if (day != null) {
+            DayNoteSheet(
+                day = day,
+                today = state.today,
+                todayLogged = state.todayLogged,
+                mark = state.revivedMarks[date],
+                stitched = date in state.stitched,
+                onFix = { withUndo("Beat added", { actions.onFixDay(date) }, { actions.onUndoFix(date) }) },
+                onDismiss = { noteDay = null },
             )
+        } else {
+            noteDay = null
+        }
+    }
+    if (showHeart) {
+        YourHeartSheet(label = state.label, cpr = state.cprHeld, onDismiss = { showHeart = false })
+    }
+    if (state.checkDue && phase == CheckInPhase.SETTLED) {
+        AutomaticityDialog(onAnswer = actions.onAnswerCheck, onDismiss = actions.onDismissCheck)
+    } else if (state.fullHeartDue && phase == CheckInPhase.SETTLED) {
+        FullHeartDialog(
+            endless = state.endless,
+            beats = state.totalBeats,
+            onKeepBeating = actions.onKeepBeating,
+            onNewHabit = actions.onNewHabit,
+            onDismiss = actions.onDismissFullHeart,
+        )
+    }
+}
+
+@Composable
+private fun IconButtonBox(label: String, onClick: () -> Unit, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Open ${label.lowercase()}", role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(22.dp)) { draw() }
+    }
+}
+
+/** The heart badge: ♥ Strong / Steady / Faint / Quiet / Recovering, with one dot per CPR held. */
+@Composable
+internal fun HeartBadge(label: HeartLabel, cpr: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val color = when (label) {
+        HeartLabel.STRONG -> Accent.accent
+        HeartLabel.STEADY, HeartLabel.RECOVERING -> Accent.highlight
+        HeartLabel.FAINT -> Accent.textSecondary
+        HeartLabel.QUIET -> Accent.skipped
+    }
+    Row(
+        modifier = modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Accent.surface)
+            .border(1.dp, Accent.line, RoundedCornerShape(50))
+            .clickable(onClickLabel = "About your heart", role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Heart ${label.label}, $cpr CPR held" }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("♥", color = color, fontSize = 13.sp)
+        Text(label.label, color = Accent.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        if (cpr > 0) Spacer(Modifier.width(2.dp))
+        repeat(cpr.coerceIn(0, 3)) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Accent.accent))
         }
     }
 }
 
-/** Lub-dub: two haptic taps ~120 ms apart. */
 private suspend fun lubDub(haptic: HapticFeedback) {
     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     delay(Timeline.HAPTIC_GAP_MS)
@@ -455,7 +639,7 @@ private suspend fun lubDub(haptic: HapticFeedback) {
 }
 
 /** True when the system "Remove animations" setting is on (animator duration scale 0). */
-private fun animationsOff(context: Context): Boolean = try {
+internal fun animationsOff(context: Context): Boolean = try {
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 } catch (e: Exception) {
     false
@@ -464,95 +648,10 @@ private fun animationsOff(context: Context): Boolean = try {
 private fun ringDescription(state: OrbitUiState): String {
     val beats = state.ring.count { it.kind == DayKind.BEAT }
     val skipped = state.ring.count { it.kind == DayKind.SKIPPED }
-    val revived = state.ring.count { it.kind == DayKind.REVIVED }
     val today = if (state.todayLogged) "today is logged" else "today is waiting"
-    val revivedText = if (revived > 0) ", $revived revived" else ""
-    return "Heartbeat ring for the last ${state.ring.size} days: $beats beats, $skipped skipped$revivedText, $today. " +
-        "Tap a skipped day to mark it done or revive it."
+    return "Heartbeat ring, ${state.dayLine}: $beats beats, $skipped missed, $today. Heart ${state.label.label}. " +
+        "Tap a day to see what it means."
 }
 
-// ---------------------------------------------------------------- previews
-
-private fun previewState(
-    pattern: String,
-    todayLogged: Boolean,
-    fixed: Set<Int> = emptySet(),
-    beatScale: Float = 1f,
-    revived: Set<Int> = emptySet(),
-): OrbitUiState {
-    val today = LocalDate.of(2026, 12, 1)
-    val start = today.minusDays(pattern.length.toLong())
-    val logs = ArrayList<BeatLog>()
-    pattern.forEachIndexed { i, c -> if (c == 'G') logs += BeatLog(start.plusDays(i.toLong()), i in fixed) }
-    if (todayLogged) logs += BeatLog(today)
-    val days = Heartbeat.days(start, logs, today, revived = revived.map { start.plusDays(it.toLong()) }.toSet())
-    val stats = StatsCalculator.compute(days)
-    return OrbitUiState(
-        habitName = "Read 20 pages",
-        dayNumber = stats.dayNumber,
-        journeyLength = stats.journeyLength,
-        ring = Heartbeat.ring(days),
-        totalBeats = stats.totalBeats,
-        currentStreak = stats.currentStreak,
-        todayLogged = stats.todayLogged,
-        today = today,
-        beatScale = beatScale,
-        heart = HeartRules.status(days),
-    )
-}
-
-@Preview(name = "Orbit · flatlined, 2 CPRs, a revived day", widthDp = 390, heightDp = 800)
-@Composable
-private fun OrbitFlatlinePreview() {
-    Box(Modifier.fillMaxSize().background(Accent.background)) {
-        // 21 beats earn 3 CPRs, day 22 revived (2 left), two more beats, yesterday missed: flatlined.
-        OrbitScreen(
-            state = previewState("G".repeat(21) + "RGGR", todayLogged = false, revived = setOf(21)),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
-        )
-    }
-}
-
-@Preview(name = "Orbit · day 1, first beat waiting", widthDp = 390, heightDp = 800)
-@Composable
-private fun OrbitDayOnePreview() {
-    Box(Modifier.fillMaxSize().background(Accent.background)) {
-        OrbitScreen(
-            state = previewState("", todayLogged = false),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
-        )
-    }
-}
-
-@Preview(name = "Orbit · beat scale 0.25", widthDp = 390, heightDp = 800)
-@Composable
-private fun OrbitLowBeatScalePreview() {
-    Box(Modifier.fillMaxSize().background(Accent.background)) {
-        OrbitScreen(
-            state = previewState("GGRGGGGGGGGG", todayLogged = false, beatScale = 0.25f),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
-        )
-    }
-}
-
-@Preview(name = "Orbit · day 18, waiting", widthDp = 390, heightDp = 800)
-@Composable
-private fun OrbitWaitingPreview() {
-    Box(Modifier.fillMaxSize().background(Accent.background)) {
-        OrbitScreen(
-            state = previewState("GRGGGGGGGRGGGGRGR", todayLogged = false, fixed = setOf(4)),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
-        )
-    }
-}
-
-@Preview(name = "Orbit · 120-day streak, logged", widthDp = 390, heightDp = 800)
-@Composable
-private fun OrbitLongStreakPreview() {
-    Box(Modifier.fillMaxSize().background(Accent.background)) {
-        OrbitScreen(
-            state = previewState("G".repeat(120), todayLogged = true),
-            onLogToday = {}, onUndoToday = {}, onFixDay = {}, onUndoFix = {}, onOpenStats = {}, onOpenSettings = {},
-        )
-    }
-}
+/** Keeps the old flatline wording available for the widget and tests. */
+internal fun OrbitUiState.flatlined(): Boolean = heart.state == HeartState.FLATLINE || (gap > 0 && tier != ComebackTier.NONE)

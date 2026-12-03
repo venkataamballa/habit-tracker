@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.lerp
 import app.heartbeat.core.BeatShape
 import app.heartbeat.core.OrbitGeometry
 import app.heartbeat.core.Tier
+import app.heartbeat.core.PulseCharacter
+import app.heartbeat.core.PulseLanding
+import app.heartbeat.core.PulseParams
 import app.heartbeat.habit.ui.theme.Accent
 import kotlin.math.min
 
@@ -190,15 +193,48 @@ private fun DrawScope.glowPath(
     drawPath(path, core, alpha = alpha.coerceIn(0f, 1f), style = pen.core)
 }
 
+/** What the ring needs beyond its geometry: today's pulse and the marks of past comebacks. */
+internal class OrbitExtras(
+    val pulse: PulseParams? = null,
+    /** Slot -> CPR moment key, for revived days (stitches, or a gold seam after Kintsugi). */
+    val revivedMarks: Map<Int, String> = emptyMap(),
+    /** Slots of skipped days mended by the Stitch ritual. */
+    val stitchedSlots: Set<Int> = emptySet(),
+    /** Finished laps, oldest first; each a list of "missed" flags per slot (tree rings). */
+    val laps: List<BooleanArray> = emptyList(),
+    val fullCircle: Boolean = false,
+    val pacemaker: Boolean = false,
+)
+
+/** The pulse character's warp of the run: Heartbeat hops moves in lub-dub jumps; the rest glide. */
+internal fun pulseWarp(pulse: PulseParams?, x: Float): Float {
+    if (pulse == null || x <= 0f || x >= 1f) return x
+    return when (pulse.character) {
+        PulseCharacter.HOPS -> {
+            val n = 8
+            val seg = kotlin.math.floor(x * n)
+            val f = x * n - seg
+            val e = Timeline.EASE_OUT.transform((f / 0.55f).coerceIn(0f, 1f))
+            ((seg + e) / n).coerceIn(0f, 1f)
+        }
+        else -> {
+            // ease: 0 = the base easing as is, 1 = a little more ease in and out.
+            val k = 0.25f * pulse.ease
+            (x * (1f - k) + k * Timeline.EASE_IN_OUT.transform(x)).coerceIn(0f, 1f)
+        }
+    }
+}
+
 /**
- * Draws stem, ring and every check-in effect. Port of the prototype's SVG + absolutely placed glows.
+ * Draws stem, ring and every check-in effect: Relay A trimmed (decided 3 Dec 2026) with the daily pulse
+ * character on the run and its landing accent at today's slot.
  *
  * @param t seconds into the check-in timeline (ignored unless RUNNING; SETTLED draws its end state).
  * @param clock seconds since the current phase started (idle / settled loops).
  * @param pens strokes for the current scale (pens.u = pixels per reference unit of the 390-wide frame).
- * @param stemFromY y of the button top, where the stem starts.
+ * @param stemFromY y of the button top, where the thread starts.
  * @param bright the whole ring glows brighter (streak of 30+).
- * @param flatlined the heart has flatlined (yesterday missed, today waiting): yesterday's miss runs flat into today.
+ * @param flatlined yesterday missed and today waiting: yesterday's miss runs flat into today.
  */
 internal fun DrawScope.drawOrbit(
     paths: OrbitPaths,
@@ -210,9 +246,11 @@ internal fun DrawScope.drawOrbit(
     stemFromY: Float,
     bright: Boolean,
     flatlined: Boolean = false,
+    extras: OrbitExtras = OrbitExtras(),
 ) {
     val u = pens.u
     val geo = paths.geo
+    val pulse = extras.pulse
     val idle = phase == CheckInPhase.IDLE
     val run = !idle
     val settled = phase == CheckInPhase.SETTLED
@@ -220,13 +258,40 @@ internal fun DrawScope.drawOrbit(
     val ringCentre = Offset(geo.cx, geo.cy)
     val today = geo.today
 
+    // ---- tree rings: finished laps shrink inside the ring, newest outside; missed days are ice-blue nicks ----
+    if (extras.laps.isNotEmpty()) {
+        val years = extras.laps.size / 12
+        val thin = if (years > 0) extras.laps.takeLast(extras.laps.size % 12) else extras.laps
+        val outer = geo.radius * 0.84f
+        val step = (6f * u).coerceAtMost(geo.radius * 0.34f / 13f)
+        var r = outer
+        // Year rings (12 laps folded): thick, outermost.
+        repeat(years.coerceAtMost(3)) {
+            drawCircle(Accent.dim2, radius = r, center = ringCentre, alpha = 0.55f, style = Stroke(width = 3f * u))
+            r -= step * 1.4f
+        }
+        val newestFirst = thin.reversed()
+        for ((i, lap) in newestFirst.withIndex()) {
+            val a = (0.5f - i * 0.03f).coerceAtLeast(0.15f)
+            drawCircle(Accent.dim, radius = r, center = ringCentre, alpha = a, style = Stroke(width = 1.2f * u))
+            val n = lap.size.coerceAtLeast(1)
+            for (k in lap.indices) {
+                if (!lap[k]) continue
+                val ang = (k + 0.5) * 2.0 * Math.PI / n
+                val sx = (geo.cx - r * kotlin.math.sin(ang)).toFloat()
+                val sy = (geo.cy + r * kotlin.math.cos(ang)).toFloat()
+                drawCircle(Accent.skipped, radius = 1.6f * u, center = Offset(sx, sy), alpha = 0.9f)
+            }
+            r -= step
+        }
+    }
+
     // ---- warm radial glow at today's slot, and the bloom behind the count ----
     if (run && today != null && tt > Timeline.WARM_AT) {
         val p = Timeline.progress(tt, Timeline.WARM_AT, Timeline.WARM_DUR)
         val radius = 90f * u * Timeline.warmScale.at(p)
         val base = Offset(today.base.x, today.base.y)
         drawCircle(
-            // Settled (drawn every frame for the patrol light): reuse one brush.
             brush = if (p >= 1f) paths.settledWarm(radius) else warmBrush(base, radius),
             radius = radius,
             center = base,
@@ -239,8 +304,8 @@ internal fun DrawScope.drawOrbit(
         val c = Offset(geo.cx, geo.cy - 26f * u)
         drawCircle(
             brush = Brush.radialGradient(
-                0f to Accent.highlight2.copy(alpha = 0.5f),
-                0.55f to Accent.accent.copy(alpha = 0.26f),
+                0f to Accent.highlight2.copy(alpha = if (Accent.isLight) 0.25f else 0.5f),
+                0.55f to Accent.accent.copy(alpha = 0.2f),
                 1f to Accent.accent.copy(alpha = 0f),
                 center = c,
                 radius = radius,
@@ -251,51 +316,43 @@ internal fun DrawScope.drawOrbit(
         )
     }
 
-    // ---- stem: button -> bottom of the ring ----
+    // ---- the thread: a 1 dp hairline from the button up to 6 o'clock ----
     val stemTop = Offset(geo.cx, geo.stemTop.y)
     val stemBottom = Offset(geo.cx, stemFromY)
+    val hair = 1f * density
     if (stemFromY > stemTop.y) {
-        if (idle) {
-            // Marching dots (dash 3 7, 1.6 s loop) towards the ring.
-            val march = if (reduced) 0f else Timeline.loop(clock, Timeline.MARCH_LOOP)
-            // Two dash periods per loop, moving towards the ring (CSS dashoffset 0 -> -20).
-            val steps = OrbitPens.MARCH_STEPS
-            val step = (steps - ((2f * march * steps).toInt() % steps)) % steps
-            drawLine(
-                color = Accent.lineStrong,
-                start = stemBottom,
-                end = stemTop,
-                strokeWidth = 2f * u,
-                cap = StrokeCap.Round,
-                pathEffect = pens.march[step],
-            )
-        } else {
-            val lit = Timeline.EASE.transform(Timeline.progress(tt, Timeline.LANDED, Timeline.STEM_LIT_DUR))
-            drawLine(
-                color = lerp(Accent.line, Accent.dim, lit),
-                start = stemBottom,
-                end = stemTop,
-                strokeWidth = 2f * u,
-                cap = StrokeCap.Round,
-            )
-            if (Timeline.active(tt, Timeline.STEM_AT, Timeline.STEM_DUR)) {
-                val e = Timeline.CHARGE_STEM.transform(Timeline.progress(tt, Timeline.STEM_AT, Timeline.STEM_DUR))
-                val w0 = (-0.2f + 1.2f * e).coerceIn(0f, 1f)
-                val w1 = (-0.2f + 1.2f * e + 0.2f).coerceIn(0f, 1f)
-                if (w1 > w0) {
-                    val a = Offset(geo.cx, stemBottom.y + (stemTop.y - stemBottom.y) * w0)
-                    val b = Offset(geo.cx, stemBottom.y + (stemTop.y - stemBottom.y) * w1)
-                    drawLine(Accent.highlight, a, b, strokeWidth = 14f * u, cap = StrokeCap.Round, alpha = 0.1f)
-                    drawLine(Accent.highlight, a, b, strokeWidth = 8f * u, cap = StrokeCap.Round, alpha = 0.25f)
-                    drawLine(Accent.highlight3, a, b, strokeWidth = 3.4f * u, cap = StrokeCap.Round)
-                }
+        val lit = when {
+            idle -> 0f
+            settled -> 1f
+            else -> Timeline.EASE.transform(Timeline.progress(tt, Timeline.STEM_AT + Timeline.STEM_DUR * 0.6f, 0.4f))
+        }
+        drawLine(lerp(Accent.line, Accent.accent, lit), stemBottom, stemTop, strokeWidth = hair * (1f + 0.4f * lit), cap = StrokeCap.Round)
+        if (run && Timeline.active(tt, Timeline.STEM_AT, Timeline.STEM_DUR + 0.05f)) {
+            val e = Timeline.CHARGE_STEM.transform(Timeline.progress(tt, Timeline.STEM_AT, Timeline.STEM_DUR))
+            val w0 = (-0.2f + 1.2f * e).coerceIn(0f, 1f)
+            val w1 = (-0.2f + 1.2f * e + 0.2f).coerceIn(0f, 1f)
+            if (w1 > w0) {
+                val a = Offset(geo.cx, stemBottom.y + (stemTop.y - stemBottom.y) * w0)
+                val b = Offset(geo.cx, stemBottom.y + (stemTop.y - stemBottom.y) * w1)
+                drawLine(Accent.highlight, a, b, strokeWidth = 10f * u, cap = StrokeCap.Round, alpha = 0.1f)
+                drawLine(Accent.highlight, a, b, strokeWidth = 6f * u, cap = StrokeCap.Round, alpha = 0.25f)
+                drawLine(Accent.highlight3, a, b, strokeWidth = 2.6f * u, cap = StrokeCap.Round)
             }
+        }
+        // Pacemaker: a gentle tempo guide pulses on the thread (any tap logs).
+        if (idle && extras.pacemaker && !reduced) {
+            val p = Timeline.loop(clock, 1.0f)
+            val y = stemBottom.y + (stemTop.y - stemBottom.y) * 0.5f
+            drawCircle(Accent.accent, radius = (4f + 10f * p) * u, center = Offset(geo.cx, y), alpha = 0.5f * (1f - p), style = pens.give2)
         }
     }
 
-    // ---- the ring, which "breathes" during the check-in ----
-    val heart = if (run) Timeline.heart.at(Timeline.progress(tt, Timeline.HEART_AT, Timeline.HEART_DUR)) else 1f
-    val lap = if (run) Timeline.LAP.transform(Timeline.progress(tt, Timeline.LAP_AT, Timeline.LAP_DUR)) else 0f
+    // ---- the ring, which gives one heartbeat squeeze during the check-in ----
+    val swell = 0.7f + 0.6f * (pulse?.swell ?: 0.5f)
+    val heartRaw = if (run) Timeline.heart.at(Timeline.progress(tt, Timeline.HEART_AT, Timeline.HEART_DUR)) else 1f
+    val heart = 1f + (heartRaw - 1f) * swell
+    val lapRaw = if (run) Timeline.LAP.transform(Timeline.progress(tt, Timeline.LAP_AT, Timeline.LAP_DUR)) else 0f
+    val lap = pulseWarp(pulse, lapRaw)
     val landed = run && tt >= Timeline.TODAY_AT + Timeline.TODAY_DRAW_DUR
 
     withTransform({ scale(heart, heart, ringCentre) }) {
@@ -305,7 +362,6 @@ internal fun DrawScope.drawOrbit(
             else -> null
         }
 
-        // Whole ring glows brighter on a 30+ streak.
         if (bright) {
             drawPath(paths.history, Accent.accent, alpha = 0.06f, style = pens.brightBase)
             if (lit != null) {
@@ -315,7 +371,6 @@ internal fun DrawScope.drawOrbit(
         }
 
         // Days still to come: a faint flat track with a dot per day, so the ring is there from day 1.
-        // Grey (Accent.line / lineStrong), never ice-blue, so they never read as missed days.
         if (!geo.upcoming.isEmpty) {
             drawPath(paths.upcoming, Accent.line, style = pens.track)
             for (d in geo.upcomingDots) {
@@ -323,38 +378,25 @@ internal fun DrawScope.drawOrbit(
             }
         }
 
-        // Resting pulse: a soft light travels back along the upcoming days to today's slot, with a tiny
-        // upright (radial) tick at its head, like a mini beat: "your beat goes here".
+        // Resting pulse: a soft light travels back along the upcoming days to today's slot.
         if (idle && !reduced && geo.resting != null && !geo.upcoming.isEmpty) {
-            run {
-                val p = Timeline.loop(clock, Timeline.RESTING_LOOP)
-                val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
-                // Head goes from the far end of the track (fraction 1) to today's slot (fraction 0).
-                val head = 1f - p
-                val window = (18f * u / geo.upcoming.length).coerceAtMost(0.5f)
-                glowPath(paths.upcomingSegment(head, head + window), Accent.accent, Accent.accent, pens.glow20, alpha = a)
-                val startAngle = geo.days.size * geo.slotAngle
-                val t = startAngle + head * (2.0 * Math.PI - startAngle)
-                val sinT = kotlin.math.sin(t).toFloat()
-                val cosT = kotlin.math.cos(t).toFloat()
-                val r0 = geo.radius
-                val r1 = geo.radius + 6f * u
-                drawLine(
-                    Accent.highlight,
-                    start = Offset(geo.cx - r0 * sinT, geo.cy + r0 * cosT),
-                    end = Offset(geo.cx - r1 * sinT, geo.cy + r1 * cosT),
-                    strokeWidth = 2f * u,
-                    cap = StrokeCap.Round,
-                    alpha = a,
-                )
-            }
+            val p = Timeline.loop(clock, Timeline.RESTING_LOOP)
+            val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
+            val head = 1f - p
+            val window = (18f * u / geo.upcoming.length).coerceAtMost(0.5f)
+            glowPath(paths.upcomingSegment(head, head + window), Accent.accent, Accent.accent, pens.glow20, alpha = a)
         }
 
-        // History: dim until the charge relights it in the accent colour.
+        // History: dim (50%) until the charge relights it in the accent colour.
         drawPath(paths.history, Accent.dim2, style = pens.history)
         if (lit != null) drawPath(lit, Accent.accent, style = pens.lit)
 
-        // GLOW / ECHO tier beats: brighter, with a glow once lit.
+        // Past beats answer as the light passes.
+        if (run && lap > 0f && lap < 1f && pulse != null && !geo.history.isEmpty) {
+            val a = 0.25f + 0.45f * pulse.answer
+            glowPath(paths.historySegment((lap - 0.08f).coerceAtLeast(0f), lap), Accent.highlight2, Accent.highlight, pens.glow24, alpha = a)
+        }
+
         for ((beat, path) in paths.glowBeats) {
             if (beat.endFraction <= lap + 1e-4f) {
                 glowPath(path, Accent.highlight, Accent.accent, pens.glow24, glowStrength = 1.4f)
@@ -363,57 +405,49 @@ internal fun DrawScope.drawOrbit(
             }
         }
 
-        // Flatlined heart: yesterday's miss continues as a calm flat line into today's slot.
         val lead = paths.flatlineLead
         if (flatlined && idle && lead != null) {
             drawPath(lead, Accent.skipped, alpha = 0.45f, style = pens.flatline)
         }
 
-        // Revived (CPR) days: a small beat in the CPR colour with a tiny "+" shock mark.
+        // CPR-saved days: a small beat with stitches, or a thin gold seam after Kintsugi.
         if (geo.revived.isNotEmpty()) {
-            glowPath(paths.revived, Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.9f, glowStrength = 0.8f)
-            val arm = 2.6f * u
-            for (m in geo.shockMarks) {
-                val c = Offset(m.at.x, m.at.y)
-                drawLine(Accent.highlight2, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), strokeWidth = pens.shockWidth, cap = StrokeCap.Round)
-                drawLine(Accent.highlight2, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), strokeWidth = pens.shockWidth, cap = StrokeCap.Round)
+            for (b in geo.revived) {
+                val gold = extras.revivedMarks[b.slot] == "kintsugi"
+                glowPath(polylinePath(b.line.points), if (gold) Accent.gold else Accent.highlight, if (gold) Accent.gold else Accent.highlight, pens.glow24, alpha = 0.9f, glowStrength = 0.8f)
+                if (!gold) drawStitches(geo, b.slot, u, Accent.highlight2)
             }
         }
 
-        // Skipped beats: short ice-blue arcs.
+        // Skipped beats: short ice-blue arcs. Stitch-mended ones keep their stitch marks.
         drawPath(paths.skipped, Accent.skipped, style = pens.skipped)
+        for (s in geo.skipped) if (s.slot in extras.stitchedSlots) drawStitches(geo, s.slot, u, Accent.highlight)
 
-        // Fixed-later beats: a small dot inside the ring.
+        // Paused days: a quiet grey arc (a pause is not a miss).
+        for (pz in geo.paused) drawPath(polylinePath(pz.line.points), Accent.lineStrong, style = pens.pending)
+
         for (dot in geo.fixedDots) {
             if (today != null && dot.slot == today.slot && !landed) continue
             drawCircle(Accent.skipped, radius = 2.2f * u, center = Offset(dot.at.x, dot.at.y), alpha = 0.9f)
         }
 
-        // Milestone markers (7th, 30th, every 100th beat): a small ring just beyond the peak.
         for (m in geo.milestones) {
             val isToday = today != null && m.slot == today.slot
             if (isToday && !landed) continue
             val litMark = isToday || run && geo.beats.firstOrNull { it.slot == m.slot }?.let { it.endFraction <= lap + 1e-4f } == true
             val c = Offset(m.at.x, m.at.y)
             if (litMark) drawCircle(Accent.accent, radius = 6f * u, center = c, alpha = 0.18f)
-            drawCircle(
-                color = if (litMark) Accent.highlight2 else Accent.dim,
-                radius = 3f * u,
-                center = c,
-                style = pens.marker,
-            )
+            drawCircle(color = if (litMark) Accent.highlight2 else Accent.dim, radius = 3f * u, center = c, style = pens.marker)
         }
 
-        // Today, waiting: a dotted gap.
         val pending = paths.pending
-        if (idle && pending != null) {
-            drawPath(pending, Accent.lineStrong, style = pens.pending)
-        }
+        if (idle && pending != null) drawPath(pending, Accent.lineStrong, style = pens.pending)
 
         // Today's beat: drawn at 6 o'clock and rotated into its slot so the landing stretches radially.
         if (run && today != null && tt > Timeline.TODAY_AT) {
             val drawP = Timeline.DRAW_TODAY.transform(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_DRAW_DUR))
-            val scaleY = Timeline.land.at(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_LAND_DUR))
+            var scaleY = Timeline.land.at(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_LAND_DUR))
+            if (pulse?.landing == PulseLanding.SPRING) scaleY = 1f + (scaleY - 1f) * (1f + 0.5f * pulse.bounce)
             val local = paths.todayLocal
             val path = if (drawP >= 1f && local != null) local else paths.todayPart(drawP)
             val pivot = Offset(today.landingPivot.x, today.landingPivot.y)
@@ -425,25 +459,20 @@ internal fun DrawScope.drawOrbit(
             }
         }
 
-        // The charge lapping the history line.
+        // The charge running clockwise round the ring, in today's character.
         if (run && !geo.history.isEmpty && Timeline.active(tt, Timeline.LAP_AT, Timeline.LAP_DUR)) {
-            val x = Timeline.LAP.transform(Timeline.progress(tt, Timeline.LAP_AT, Timeline.LAP_DUR))
-            glowPath(paths.historySegment(x, x + 0.02f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
+            drawPulseHead(paths, pulse, lap, u, pens, tt)
         }
 
-        // Flash of the whole ring as the beat lands.
         if (run && Timeline.active(tt, Timeline.FLASH_AT, Timeline.FLASH_DUR)) {
             val a = Timeline.flash.at(Timeline.progress(tt, Timeline.FLASH_AT, Timeline.FLASH_DUR))
             glowPath(paths.full, Accent.highlight3, Accent.highlight, pens.glow30, alpha = a, glowStrength = 1.4f)
         }
 
-        // Settled: a soft light patrols the ring (7 s loop).
-        if (settled && !reduced && !geo.full.isEmpty) {
-            val pc = clock - Timeline.PATROL_DELAY
-            if (pc >= 0f) {
-                val x = -0.03f + Timeline.loop(pc, Timeline.PATROL_LOOP)
-                glowPath(paths.fullSegment(x, x + 0.03f), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.5f)
-            }
+        // Full circle: a wave of light runs once round every slot.
+        if (run && extras.fullCircle && Timeline.active(tt, Timeline.WAVE_AT, Timeline.WAVE_DUR)) {
+            val x = Timeline.EASE_IN_OUT.transform(Timeline.progress(tt, Timeline.WAVE_AT, Timeline.WAVE_DUR))
+            glowPath(paths.fullSegment(x - 0.12f, x), Accent.highlight2, Accent.highlight, pens.glow34, alpha = 0.9f, glowStrength = 1.8f)
         }
     }
 
@@ -465,7 +494,12 @@ internal fun DrawScope.drawOrbit(
         }
     }
 
-    // ---- idle: blinking dot in today's gap, with a soft halo and a ping when the resting pulse arrives ----
+    // ---- today's landing accent (small, at today's slot only) ----
+    if (run && today != null && pulse != null && !settled) {
+        drawLandingAccent(pulse, Offset(today.peak.x, today.peak.y), ringCentre, tt, u, pens)
+    }
+
+    // ---- idle: blinking dot in today's gap ----
     if (idle && today != null) {
         val dot = Offset(today.pendingDot.x, today.pendingDot.y)
         drawCircle(Accent.accent, radius = 11f * u, center = dot, alpha = 0.08f)
@@ -473,36 +507,164 @@ internal fun DrawScope.drawOrbit(
             val c = Timeline.restingPing(clock)
             if (c != null) {
                 val p = c / Timeline.RESTING_PING
-                drawCircle(
-                    Accent.accent,
-                    radius = Timeline.pingRadius.at(p) * u,
-                    center = dot,
-                    alpha = Timeline.pingAlpha.at(p),
-                    style = pens.give2,
-                )
+                drawCircle(Accent.accent, radius = Timeline.pingRadius.at(p) * u, center = dot, alpha = Timeline.pingAlpha.at(p), style = pens.give2)
             }
         }
         val a = if (reduced) 1f else Timeline.blink.at(Timeline.loop(clock, Timeline.BLINK_LOOP))
         drawCircle(Accent.text, radius = 4f * u, center = dot, alpha = a)
     }
 
-    // ---- settled: today's peak pulses lub-dub ----
+    // ---- settled: a small lub-dub beacon on today's peak for 50 s, then it fades ----
     if (settled && today != null) {
-        val p = if (reduced) 0.5f else Timeline.loop(clock, Timeline.PEAK_LOOP)
-        val sc = Timeline.peakScale.at(p)
-        val a = Timeline.peakAlpha.at(p).coerceIn(0f, 1f)
-        // A halo just beyond the tip (not on it), so the beat itself stays readable.
-        val dx = today.peak.x - geo.cx
-        val dy = today.peak.y - geo.cy
-        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-        val gap = 8f * u
-        drawCircle(
-            Accent.highlight2,
-            radius = 5f * u * sc,
-            center = Offset(today.peak.x + dx / len * gap, today.peak.y + dy / len * gap),
-            alpha = a,
-            style = pens.peak,
-        )
+        val fade = if (reduced) 0f else Timeline.beaconAlpha(clock)
+        if (fade > 0f) {
+            val p = Timeline.loop(clock, Timeline.PEAK_LOOP)
+            val sc = Timeline.peakScale.at(p)
+            val a = Timeline.peakAlpha.at(p).coerceIn(0f, 1f) * fade
+            val dx = today.peak.x - geo.cx
+            val dy = today.peak.y - geo.cy
+            val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+            val gap = 8f * u
+            drawCircle(
+                Accent.highlight2,
+                radius = 5f * u * sc,
+                center = Offset(today.peak.x + dx / len * gap, today.peak.y + dy / len * gap),
+                alpha = a,
+                style = pens.peak,
+            )
+        }
+    }
+}
+
+/** Three small cross stitches over a slot. */
+private fun DrawScope.drawStitches(geo: OrbitGeometry, slot: Int, u: Float, color: Color) {
+    for (i in 0 until 3) {
+        val f = 0.3 + 0.2 * i
+        val a = geo.point((slot + f) * geo.slotAngle, geo.radius - 4f * u)
+        val b = geo.point((slot + f + 0.08) * geo.slotAngle, geo.radius + 4f * u)
+        drawLine(color, Offset(a.x, a.y), Offset(b.x, b.y), strokeWidth = 1.3f * u, cap = StrokeCap.Round, alpha = 0.9f)
+    }
+}
+
+/** The head of the running light, drawn by today's character. Clockwise from 6 o'clock always. */
+private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: Float, u: Float, pens: OrbitPens, tt: Float) {
+    val geo = paths.geo
+    val c = pulse?.character ?: PulseCharacter.COMET
+    val shiver = (pulse?.shiver ?: 0f) * 1.2f * u * kotlin.math.sin(tt * 90f)
+    val headPt = geo.history.pointAt(x)
+    val dx = headPt.x - geo.cx
+    val dy = headPt.y - geo.cy
+    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+    val nx = dx / len
+    val ny = dy / len
+    val head = Offset(headPt.x + nx * shiver, headPt.y + ny * shiver)
+    val trail = 0.03f + 0.07f * (pulse?.trail ?: 0.4f)
+    when (c) {
+        PulseCharacter.COMET -> {
+            glowPath(paths.historySegment(x - trail, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.55f)
+            glowPath(paths.historySegment(x, x + 0.02f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
+        }
+        PulseCharacter.HOPS -> {
+            glowPath(paths.historySegment(x, x + 0.015f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
+            drawCircle(Accent.highlight2, radius = 3.2f * u, center = head, alpha = 0.9f)
+        }
+        PulseCharacter.MONITOR -> {
+            glowPath(paths.historySegment(x - trail * 1.5f, x), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.8f)
+            drawLine(Accent.highlight3, Offset(head.x - nx * 8f * u, head.y - ny * 8f * u), Offset(head.x + nx * 22f * u, head.y + ny * 22f * u), strokeWidth = 1.6f * u, cap = StrokeCap.Round, alpha = 0.85f)
+        }
+        PulseCharacter.ECG_WAVE -> {
+            // A small travelling spike rides the ring.
+            val tx = -ny
+            val ty = nx
+            val w = 5f * u
+            val h = 16f * u
+            val path = Path().apply {
+                moveTo(head.x - tx * w * 1.6f, head.y - ty * w * 1.6f)
+                lineTo(head.x - tx * w * 0.4f - nx * h * 0.2f, head.y - ty * w * 0.4f - ny * h * 0.2f)
+                lineTo(head.x + nx * h, head.y + ny * h)
+                lineTo(head.x + tx * w * 0.5f - nx * h * 0.3f, head.y + ty * w * 0.5f - ny * h * 0.3f)
+                lineTo(head.x + tx * w * 1.6f, head.y + ty * w * 1.6f)
+            }
+            glowPath(path, Accent.highlight3, Accent.highlight, pens.glow24, glowStrength = 1.6f)
+            glowPath(paths.historySegment(x - trail * 0.6f, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.4f)
+        }
+        PulseCharacter.FUSE -> {
+            glowPath(paths.historySegment(x - 0.01f, x + 0.01f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 2f)
+            val count = 3 + ((pulse?.sparks ?: 0.5f) * 3f).toInt()
+            val frame = (tt * 24f).toInt()
+            val seed = (pulse?.seed ?: 0L) + frame
+            for (i in 0 until count) {
+                val ang = app.heartbeat.core.Seed.unit(seed, i) * 2.0 * Math.PI
+                val l = (5f + 7f * app.heartbeat.core.Seed.unit(seed, i + 50).toFloat()) * u
+                val ex = head.x + (kotlin.math.cos(ang) * l).toFloat()
+                val ey = head.y + (kotlin.math.sin(ang) * l).toFloat()
+                drawLine(Accent.highlight2, head, Offset(ex, ey), strokeWidth = 1.2f * u, cap = StrokeCap.Round, alpha = 0.8f)
+            }
+        }
+        PulseCharacter.BLOODSTREAM -> {
+            for (k in 0 until 5) {
+                val px = x - k * 0.025f
+                if (px <= 0f) break
+                val pt = geo.history.pointAt(px)
+                val beat = 0.5f + 0.5f * kotlin.math.sin((tt * 7f - k) * 2f)
+                drawCircle(Accent.highlight2, radius = (1.8f + 1.4f * beat) * u, center = Offset(pt.x, pt.y), alpha = 0.95f - k * 0.15f)
+            }
+        }
+    }
+}
+
+/** The landing accent: a springier bounce, a second beat, one tiny ring, a few sparks or a little warmth. */
+private fun DrawScope.drawLandingAccent(pulse: PulseParams, peak: Offset, centre: Offset, tt: Float, u: Float, pens: OrbitPens) {
+    val start = Timeline.TODAY_AT + Timeline.TODAY_DRAW_DUR
+    if (tt < start) return
+    val dt = tt - start
+    val dx = peak.x - centre.x
+    val dy = peak.y - centre.y
+    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+    val nx = dx / len
+    val ny = dy / len
+    when (pulse.landing) {
+        PulseLanding.SPRING -> Unit // applied to today's beat stretch
+        PulseLanding.DOUBLE_BEAT -> {
+            for (k in 0 until 2) {
+                val p = ((dt - 0.28f * k) / 0.45f)
+                if (p in 0f..1f) drawCircle(Accent.highlight2, radius = (4f + 10f * p) * u, center = peak, alpha = 0.7f * (1f - p), style = pens.peak)
+            }
+        }
+        PulseLanding.RINGS -> {
+            val p = dt / 0.6f
+            if (p in 0f..1f) drawCircle(Accent.highlight, radius = (4f + 14f * p) * u, center = peak, alpha = 0.8f * (1f - p), style = pens.give2)
+        }
+        PulseLanding.BURST -> {
+            val p = dt / 0.5f
+            if (p in 0f..1f) {
+                val n = 3 + (pulse.sparks * 2f).toInt()
+                for (i in 0 until n) {
+                    val ang = kotlin.math.atan2(ny, nx) + (i - (n - 1) / 2f) * 0.5f
+                    val r0 = (6f + 6f * p) * u
+                    val r1 = (10f + 8f * p) * u
+                    val cx = kotlin.math.cos(ang)
+                    val sy = kotlin.math.sin(ang)
+                    drawLine(Accent.highlight2, Offset(peak.x + cx * r0, peak.y + sy * r0), Offset(peak.x + cx * r1, peak.y + sy * r1), strokeWidth = 1.4f * u, cap = StrokeCap.Round, alpha = 1f - p)
+                }
+            }
+        }
+        PulseLanding.BLOOM -> {
+            val p = dt / 0.8f
+            if (p in 0f..1f) {
+                val radius = 26f * u
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to Accent.highlight.copy(alpha = 0.35f * (1f - p)),
+                        1f to Accent.highlight.copy(alpha = 0f),
+                        center = peak,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = peak,
+                )
+            }
+        }
     }
 }
 

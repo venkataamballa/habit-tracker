@@ -1,0 +1,85 @@
+package app.heartbeat.habit.dev
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.heartbeat.core.PulseCharacter
+import app.heartbeat.core.PulseLanding
+import app.heartbeat.core.Ritual
+
+/**
+ * Developer mode hook. The real tools live in the `debug` source set only (see DevToolsFactory there); the
+ * release build gets [NoDevTools], so the Play Store app contains none of it. In a debug build it is still
+ * off until turned on (tap the version in Settings 7 times), and off means every override is ignored.
+ */
+interface DevTools {
+    /** True only in debug builds. */
+    val available: Boolean
+
+    /** Developer mode switched on (debug builds only). */
+    fun isOn(context: Context): Boolean
+
+    /** Turns developer mode on or off and restarts the app (dev data lives in its own files). */
+    fun setOn(context: Context, on: Boolean)
+
+    fun install(app: Application) {}
+
+    /** The floating dev button and its panels, drawn over every screen while developer mode is on. */
+    @Composable
+    fun Overlay(host: DevHost)
+}
+
+object NoDevTools : DevTools {
+    override val available: Boolean = false
+    override fun isOn(context: Context): Boolean = false
+    override fun setOn(context: Context, on: Boolean) {}
+
+    @Composable
+    override fun Overlay(host: DevHost) {}
+}
+
+object Dev {
+    @Volatile
+    var tools: DevTools = NoDevTools
+}
+
+/** What the dev panels can do to the app (implemented over the view model). */
+interface DevHost {
+    val screenName: String
+    fun stateSummary(): Map<String, String>
+    fun fillHistory(pattern: String, lengthDays: Int?)
+    fun clockChanged()
+    fun replayPulse()
+    fun openRitual()
+    fun resetFirstTime()
+    fun setLook(palette: String, mode: String)
+    fun setBeatScale(scale: Float)
+    fun trigger(moment: String)
+    fun sendReminder()
+    fun refreshWidgets()
+    fun resetDevData()
+}
+
+/** Test overrides set from the dev panels. Read only while developer mode is on. */
+object DevOverrides {
+    var character by mutableStateOf<PulseCharacter?>(null)
+    var landing by mutableStateOf<PulseLanding?>(null)
+    var ritual by mutableStateOf<Ritual?>(null)
+    var slowMotion by mutableStateOf(false)
+    var reducedMotion by mutableStateOf(false)
+    var showSeed by mutableStateOf(false)
+
+    /** Bumped by "replay" to play today's pulse again. */
+    var replayTick by mutableStateOf(0)
+
+    /** A moment the dev panel asked to show ("lubdub", "fullcircle", "check", "lastday"). */
+    var moment by mutableStateOf<String?>(null)
+
+    fun clear() {
+        character = null; landing = null; ritual = null
+        slowMotion = false; reducedMotion = false; showSeed = false; moment = null
+    }
+}

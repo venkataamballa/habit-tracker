@@ -1,8 +1,8 @@
 package app.heartbeat.habit
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,25 +12,44 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.heartbeat.core.HeartEngine
+import app.heartbeat.core.HeartStatus
+import app.heartbeat.core.HeartRules
+import app.heartbeat.habit.data.AppClock
+import app.heartbeat.habit.dev.Dev
+import app.heartbeat.habit.dev.DevHost
+import app.heartbeat.habit.dev.DevOverrides
+import app.heartbeat.habit.reminder.ReminderNotifications
+import app.heartbeat.habit.ui.history.HistoryScreen
+import app.heartbeat.habit.ui.orbit.OrbitActions
 import app.heartbeat.habit.ui.orbit.OrbitScreen
+import app.heartbeat.habit.ui.orbit.OrbitUiState
+import app.heartbeat.habit.ui.ritual.RitualHost
+import app.heartbeat.habit.ui.setup.AppearanceScreen
+import app.heartbeat.habit.ui.setup.ComebackScreen
 import app.heartbeat.habit.ui.setup.FirstRunScreen
+import app.heartbeat.habit.ui.setup.SettingsActions
 import app.heartbeat.habit.ui.setup.SettingsScreen
 import app.heartbeat.habit.ui.stats.StatsScreen
 import app.heartbeat.habit.ui.theme.Accent
+import app.heartbeat.habit.widget.refreshWidgetsAsync
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Dark, edge-to-edge: transparent bars over Accent.background, light bar icons.
-        val bars = SystemBarStyle.dark(Accent.background.copy(alpha = 0f).toArgb())
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this, MainViewModel.Factory)[MainViewModel::class.java]
         setContent { HeartbeatRoot(viewModel) }
@@ -38,99 +57,258 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // The date may have changed while we were in the background (or the device slept).
         viewModel.refreshToday()
+        viewModel.refreshTheme()
     }
 }
 
+/** Maps the view model's home state onto what Orbit draws. */
+fun orbitState(h: HomeState): OrbitUiState {
+    val r = h.report
+    val devOn = DevOverrides.reducedMotion || DevOverrides.slowMotion || DevOverrides.showSeed
+    return OrbitUiState(
+        habitName = h.habit.name,
+        ring = h.ring,
+        slots = r.lap.slots,
+        totalBeats = r.totalBeats,
+        currentStreak = r.streak,
+        todayLogged = r.todayLogged,
+        today = h.today,
+        beatScale = h.prefs.beatScale,
+        heart = HeartRules.status(r.days).let { HeartStatus(it.state, it.cprAvailable, it.nextCprIn, it.cprJustEarnedToday) },
+        dayLine = r.dayLine,
+        cue = h.habit.cue,
+        smallest = h.habit.smallest,
+        label = r.label,
+        cprHeld = r.cprHeld,
+        gap = r.gap,
+        tier = r.tier,
+        ritual = h.ritual,
+        pulse = h.pulse,
+        revivedMarks = h.prefs.revived,
+        stitched = h.prefs.stitched,
+        finishedLaps = h.finishedLaps,
+        lubDubToday = HeartEngine.lubDubToday(r),
+        fullCircleToday = HeartEngine.fullCircleToday(r),
+        checkDue = h.checkDue,
+        fullHeartDue = h.fullHeartDue,
+        quietReplay = h.quietReplay,
+        reducedMotion = devOn && DevOverrides.reducedMotion,
+        slowMotion = devOn && DevOverrides.slowMotion,
+        replayTick = DevOverrides.replayTick,
+        showSeed = devOn && DevOverrides.showSeed,
+        endless = h.habit.lengthDays == null,
+    )
+}
+
 /**
- * Root of the UI. Applies the dark Material theme (from [Accent]) and system-bar insets
- * (safeDrawing) once here, so screens should NOT add their own inset padding.
+ * Root of the UI. Applies the theme from the live palette and the system-bar insets once here, so screens
+ * do not add their own inset padding.
  */
 @Composable
 fun HeartbeatRoot(viewModel: MainViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
+    val cprEvent by viewModel.cprEvent.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val light = Accent.isLight
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val c = WindowCompat.getInsetsController(window, view)
+        c.isAppearanceLightStatusBars = light
+        c.isAppearanceLightNavigationBars = light
+    }
+
+    val host = remember(viewModel) { ViewModelDevHost(viewModel, context.applicationContext) }
+    host.screenName = when {
+        state is MainUiState.FirstRun -> "First run"
+        else -> screenTitle(screen)
+    }
 
     HeartbeatTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Accent.background,
-            contentColor = Accent.text,
-        ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Accent.background, contentColor = Accent.text) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 when (val s = state) {
                     MainUiState.Loading -> Unit
                     MainUiState.FirstRun -> FirstRunScreen(onDone = viewModel::saveHabit)
                     is MainUiState.Ready -> {
+                        val home = s.home
+                        host.home = home
                         BackHandler(enabled = screen != Screen.Orbit) { viewModel.back() }
-                        when (screen) {
+                        when (val sc = screen) {
                             Screen.Orbit -> OrbitScreen(
-                                state = s.orbit,
-                                onLogToday = viewModel::logToday,
-                                onUndoToday = viewModel::undoToday,
+                                state = orbitState(home),
+                                actions = OrbitActions(
+                                    onLog = { src -> viewModel.logToday(src) },
+                                    onUndo = viewModel::undoToday,
+                                    onFixDay = viewModel::fixDay,
+                                    onUndoFix = viewModel::undoFix,
+                                    onOpenStats = { viewModel.navigate(Screen.Stats) },
+                                    onOpenSettings = { viewModel.navigate(Screen.Settings) },
+                                    onOpenHistory = { viewModel.navigate(Screen.History) },
+                                    onOpenRitual = { r, replay -> viewModel.navigate(Screen.RitualScreen(r, replay)) },
+                                    onAnswerCheck = viewModel::answerCheck,
+                                    onDismissCheck = { viewModel.markShown("check:${home.today.toEpochDay()}") },
+                                    onKeepBeating = viewModel::keepBeating,
+                                    onNewHabit = viewModel::deleteHabit,
+                                    onDismissFullHeart = { viewModel.markShown("fullheart:${home.today.toEpochDay()}") },
+                                    onDismissQuiet = { viewModel.markShown("quiet:${home.today.toEpochDay()}") },
+                                    onCprEventDone = viewModel::cprEventDone,
+                                    onSeen = viewModel::markSeen,
+                                ),
+                                cprEvent = cprEvent,
+                                seen = home.prefs.seen,
+                            )
+                            is Screen.RitualScreen -> RitualHost(
+                                ritual = sc.ritual,
+                                replay = sc.replay,
+                                home = home,
+                                onRemember = viewModel::rememberPick,
+                                onComplete = viewModel::completeRitual,
+                                onSeen = viewModel::markSeen,
                                 onFixDay = viewModel::fixDay,
-                                onUndoFix = viewModel::undoFix,
-                                onReviveDay = viewModel::reviveDay,
-                                onUndoRevive = viewModel::unrevive,
-                                onOpenStats = { viewModel.navigate(Screen.Stats) },
-                                onOpenSettings = { viewModel.navigate(Screen.Settings) },
+                                onClose = { viewModel.navigate(Screen.Orbit) },
                             )
                             Screen.Stats -> StatsScreen(
-                                stats = s.stats,
-                                habitName = s.habit.name,
+                                stats = home.stats,
+                                habitName = home.habit.name,
+                                home = home,
                                 onBack = { viewModel.back() },
                             )
+                            Screen.History -> HistoryScreen(home = home, onBack = { viewModel.back() })
                             Screen.Settings -> SettingsScreen(
-                                habit = s.habit,
-                                onSave = viewModel::saveHabit,
-                                onRestart = viewModel::restart,
+                                home = home,
+                                actions = SettingsActions(
+                                    onSave = viewModel::saveHabit,
+                                    onRestart = viewModel::restart,
+                                    onDelete = viewModel::deleteHabit,
+                                    onBack = { viewModel.back() },
+                                    onBeatScaleChange = viewModel::setBeatScale,
+                                    onLength = viewModel::setLength,
+                                    onOpenAppearance = { viewModel.navigate(Screen.Appearance) },
+                                    onOpenComeback = { viewModel.navigate(Screen.Comeback) },
+                                ),
+                            )
+                            Screen.Appearance -> AppearanceScreen(
+                                palette = home.prefs.palette,
+                                mode = home.prefs.mode,
+                                onChange = viewModel::setLook,
                                 onBack = { viewModel.back() },
-                                beatScale = s.orbit.beatScale,
-                                onBeatScaleChange = viewModel::setBeatScale,
+                            )
+                            Screen.Comeback -> ComebackScreen(
+                                home = home,
+                                onRitualsOn = viewModel::setRitualsOn,
+                                onTapInstead = viewModel::setTapInsteadOfHold,
+                                onCprMoment = viewModel::setCprMoment,
+                                onPause = viewModel::pause,
+                                onEndPause = viewModel::endPause,
+                                onUnwell = viewModel::unwell,
+                                onBack = { viewModel.back() },
                             )
                         }
                     }
                 }
+                Dev.tools.Overlay(host)
             }
         }
     }
 }
 
-/** Material3 theme mapped onto [Accent] so stock components (fields, sheets, snackbars, pickers) match. */
+private fun screenTitle(s: Screen): String = when (s) {
+    Screen.Orbit -> "Orbit home"
+    Screen.Stats -> "Stats"
+    Screen.Settings -> "Settings"
+    Screen.History -> "History"
+    Screen.Appearance -> "Appearance"
+    Screen.Comeback -> "Comeback rituals"
+    is Screen.RitualScreen -> "Ritual: ${s.ritual.title}" + if (s.replay) " (replay)" else ""
+}
+
+/** Material3 theme mapped onto the live palette so stock components match. */
 @Composable
 fun HeartbeatTheme(content: @Composable () -> Unit) {
-    val scheme = darkColorScheme(
-        primary = Accent.accent,
-        onPrimary = Accent.onAccent,
-        primaryContainer = Accent.surface,
-        onPrimaryContainer = Accent.accent,
-        secondary = Accent.highlight,
-        onSecondary = Accent.onAccent,
-        secondaryContainer = Accent.surface,
-        onSecondaryContainer = Accent.text,
-        tertiary = Accent.skipped,
-        onTertiary = Accent.background,
-        background = Accent.background,
-        onBackground = Accent.text,
-        surface = Accent.surface,
-        onSurface = Accent.text,
-        surfaceVariant = Accent.surface,
-        onSurfaceVariant = Accent.textSecondary,
-        surfaceTint = Accent.surface,
-        inverseSurface = Accent.lineStrong,
-        inverseOnSurface = Accent.text,
-        inversePrimary = Accent.accent,
-        outline = Accent.lineStrong,
-        outlineVariant = Accent.line,
-        scrim = Accent.background,
-        surfaceBright = Accent.lineStrong,
-        surfaceDim = Accent.background,
-        surfaceContainerLowest = Accent.background,
-        surfaceContainerLow = Accent.surface,
-        surfaceContainer = Accent.surface,
-        surfaceContainerHigh = Accent.surface,
-        surfaceContainerHighest = Accent.line,
-    )
+    val a = Accent
+    val scheme = if (a.isLight) {
+        lightColorScheme(
+            primary = a.accent, onPrimary = a.onAccent, primaryContainer = a.surface, onPrimaryContainer = a.accent,
+            secondary = a.highlight, onSecondary = a.onAccent, secondaryContainer = a.surface, onSecondaryContainer = a.text,
+            tertiary = a.skipped, onTertiary = a.background, background = a.background, onBackground = a.text,
+            surface = a.surface, onSurface = a.text, surfaceVariant = a.surface, onSurfaceVariant = a.textSecondary,
+            surfaceTint = a.surface, outline = a.lineStrong, outlineVariant = a.line, scrim = a.text,
+            surfaceContainerLowest = a.surface, surfaceContainerLow = a.surface, surfaceContainer = a.surface,
+            surfaceContainerHigh = a.surface, surfaceContainerHighest = a.line,
+        )
+    } else {
+        darkColorScheme(
+            primary = a.accent, onPrimary = a.onAccent, primaryContainer = a.surface, onPrimaryContainer = a.accent,
+            secondary = a.highlight, onSecondary = a.onAccent, secondaryContainer = a.surface, onSecondaryContainer = a.text,
+            tertiary = a.skipped, onTertiary = a.background, background = a.background, onBackground = a.text,
+            surface = a.surface, onSurface = a.text, surfaceVariant = a.surface, onSurfaceVariant = a.textSecondary,
+            surfaceTint = a.surface, inverseSurface = a.lineStrong, inverseOnSurface = a.text, inversePrimary = a.accent,
+            outline = a.lineStrong, outlineVariant = a.line, scrim = a.background, surfaceBright = a.lineStrong,
+            surfaceDim = a.background, surfaceContainerLowest = a.background, surfaceContainerLow = a.surface,
+            surfaceContainer = a.surface, surfaceContainerHigh = a.surface, surfaceContainerHighest = a.line,
+        )
+    }
     MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** Dev panels act on the app through the view model. Only reachable while developer mode is on. */
+class ViewModelDevHost(private val vm: MainViewModel, private val context: android.content.Context) : DevHost {
+    override var screenName: String = "Orbit home"
+    var home: HomeState? = null
+
+    override fun stateSummary(): Map<String, String> {
+        val h = home ?: return mapOf("state" to "no habit")
+        val r = h.report
+        return linkedMapOf(
+            "screen" to screenName,
+            "today" to h.today.toString(),
+            "clockOffsetDays" to AppClock.offsetDays.toString(),
+            "habitDay" to r.dayLine,
+            "lengthDays" to (h.habit.lengthDays?.toString() ?: "endless"),
+            "heart" to r.label.label,
+            "gap" to r.gap.toString(),
+            "tier" to r.tier.name,
+            "ritualToday" to (h.ritual?.key ?: "none"),
+            "cprHeld" to r.cprHeld.toString(),
+            "streak" to r.streak.toString(),
+            "totalBeats" to r.totalBeats.toString(),
+            "todayLogged" to r.todayLogged.toString(),
+            "pulseSeed" to java.lang.Long.toHexString(h.pulse.seed),
+            "pulseCharacter" to h.pulse.character.title,
+            "pulseLanding" to h.pulse.landing.title,
+            "palette" to h.prefs.palette + "/" + h.prefs.mode,
+            "beatScale" to h.prefs.beatScale.toString(),
+            "build" to BuildConfigInfo.version(context),
+        )
+    }
+
+    override fun fillHistory(pattern: String, lengthDays: Int?) = vm.devFillHistory(pattern, lengthDays)
+    override fun clockChanged() { vm.refreshToday() }
+    override fun replayPulse() { DevOverrides.replayTick++ }
+    override fun openRitual() {
+        val r = DevOverrides.ritual ?: home?.ritual ?: return
+        vm.navigate(Screen.RitualScreen(r, replay = home?.report?.todayLogged == true))
+    }
+    override fun resetFirstTime() = vm.devResetFirstTime()
+    override fun setLook(palette: String, mode: String) = vm.setLook(palette, mode)
+    override fun setBeatScale(scale: Float) = vm.setBeatScale(scale)
+    override fun trigger(moment: String) { DevOverrides.moment = moment }
+    override fun sendReminder() {
+        val h = home ?: return
+        ReminderNotifications.show(context, h.habit.name)
+    }
+    override fun refreshWidgets() = refreshWidgetsAsync(context)
+    override fun resetDevData() = vm.deleteHabit()
+}
+
+/** Version name for reports. */
+object BuildConfigInfo {
+    fun version(context: android.content.Context): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+    } catch (e: Exception) {
+        "?"
+    }
 }

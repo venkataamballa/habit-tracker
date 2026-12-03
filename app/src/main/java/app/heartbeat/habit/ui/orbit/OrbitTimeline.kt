@@ -4,7 +4,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 
-/** Where the check-in is. IDLE: today waiting. RUNNING: the 3.8 s timeline plays. SETTLED: logged. */
+/** Where the check-in is. IDLE: today waiting. RUNNING: the 2.7 s timeline plays (Relay A, trimmed). SETTLED: logged. */
 internal enum class CheckInPhase { IDLE, RUNNING, SETTLED }
 
 /**
@@ -13,13 +13,13 @@ internal enum class CheckInPhase { IDLE, RUNNING, SETTLED }
  * to each keyframe interval separately, and so does [Keys].
  */
 internal object Timeline {
-    const val END = 3.8f
+    const val END = 2.7f
 
     /** Stage 2 of the prototype: stem turns dim, status says "Full circle". */
-    const val LANDED = 2.9f
+    const val LANDED = 1.6f
 
     /** Today's beat lands (scaleY bottoms out at 60% of roLand, 2.0 + 0.6 s): first haptic tap, second 120 ms later. */
-    const val HAPTIC_MS = 2600L
+    const val HAPTIC_MS = 1450L
     const val HAPTIC_GAP_MS = 120L
 
     /** After a log tap the button ignores taps this long (no accidental undo / double log). */
@@ -41,16 +41,16 @@ internal object Timeline {
 
     // one-shot animations: delay, duration
     const val PRESS_AT = 0f; const val PRESS_DUR = 0.45f
-    const val STEM_AT = 0f; const val STEM_DUR = 0.34f
-    const val LAP_AT = 0.34f; const val LAP_DUR = 1.66f
-    const val HEART_AT = 1.42f; const val HEART_DUR = 1.3f
-    const val TODAY_AT = 2.0f; const val TODAY_DRAW_DUR = 0.3f; const val TODAY_LAND_DUR = 1.0f
-    const val FLASH_AT = 2.02f; const val FLASH_DUR = 0.75f
-    const val WARM_AT = 2.06f; const val WARM_DUR = 1.5f
-    const val GIVE1_AT = 2.3f; const val GIVE2_AT = 2.4f; const val GIVE_DUR = 0.56f
-    const val BLOOM_AT = 2.82f; const val BLOOM_DUR = 1.1f
-    const val ROLL_AT = 2.86f; const val ROLL_DUR = 0.75f
-    const val KICK_AT = 2.84f; const val KICK_DUR = 0.55f
+    const val STEM_AT = 0f; const val STEM_DUR = 0.26f
+    const val LAP_AT = 0.26f; const val LAP_DUR = 1.04f
+    const val HEART_AT = 0.9f; const val HEART_DUR = 0.9f
+    const val TODAY_AT = 1.3f; const val TODAY_DRAW_DUR = 0.22f; const val TODAY_LAND_DUR = 0.75f
+    const val FLASH_AT = 1.32f; const val FLASH_DUR = 0.7f
+    const val WARM_AT = 1.34f; const val WARM_DUR = 1.2f
+    const val GIVE1_AT = 1.45f; const val GIVE2_AT = 1.55f; const val GIVE_DUR = 0.56f
+    const val BLOOM_AT = 1.55f; const val BLOOM_DUR = 1.1f
+    const val ROLL_AT = 1.5f; const val ROLL_DUR = 0.42f
+    const val KICK_AT = 1.52f; const val KICK_DUR = 0.55f
     const val STEM_LIT_DUR = 1.0f
 
     // loops (seconds)
@@ -61,11 +61,21 @@ internal object Timeline {
     const val PATROL_DELAY = 0.6f
     const val PEAK_LOOP = 2.0f
 
+    /** The lub-dub beacon on today's peak pulses for 50 s after logging, then fades over 10 s. */
+    const val BEACON_ON = 50f
+    const val BEACON_FADE = 10f
+
+    fun beaconAlpha(clock: Float): Float = (1f - (clock - BEACON_ON) / BEACON_FADE).coerceIn(0f, 1f)
+
+    /** Full circle: a wave of light runs once round every slot after the landing. */
+    const val WAVE_AT = 1.75f
+    const val WAVE_DUR = 1.2f
+
     /** Header heart beating softly with the idle lub-dub rhythm (scale, on the LUB_LOOP). */
     val heartBeat = Keys(0f to 1f, 0.08f to 1.12f, 0.16f to 1f, 0.25f to 1.07f, 0.36f to 1f, 1f to 1f, easing = EASE_IN_OUT)
 
     /** CPR earned on this check-in: a brief flash on the header heart as the beat lands; the new dot fills. */
-    const val CPR_FLASH_AT = 2.6f
+    const val CPR_FLASH_AT = 1.45f
     const val CPR_FLASH_DUR = 0.8f
     val cprFlash = Keys(0f to 0f, 0.2f to 1f, 1f to 0f, easing = EASE_OUT)
 
@@ -100,7 +110,7 @@ internal object Timeline {
     val giveAlpha = Keys(0f to 0f, 0.18f to 1f, 0.8f to 0.9f, 1f to 0f, easing = GIVE)
     val bloomScale = Keys(0f to 0.3f, 1f to 1.5f, easing = EASE_OUT)
     val bloomAlpha = Keys(0f to 0f, 0.22f to 1f, 1f to 0f, easing = EASE_OUT)
-    val kick = Keys(0f to 1f, 0.3f to 1.12f, 1f to 1f, easing = KICK)
+    val kick = Keys(0f to 1f, 0.3f to 1.07f, 1f to 1f, easing = KICK)
 
     val blink = Keys(0f to 0.2f, 0.5f to 1f, 1f to 0.2f, easing = EASE_IN_OUT)
 
