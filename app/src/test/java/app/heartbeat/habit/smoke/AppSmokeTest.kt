@@ -34,6 +34,7 @@ import app.heartbeat.habit.ui.stats.StatsScreen
 import app.heartbeat.habit.ui.theme.Accent
 import app.heartbeat.habit.ui.theme.Palettes
 import app.heartbeat.habit.ui.theme.ThemeState
+import app.heartbeat.habit.widget.WidgetRenderer
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -126,6 +127,27 @@ class AppSmokeTest {
             current.value = r
             compose.mainClock.advanceTimeBy(1_000)
             capture("ritual-${r.key}")
+        }
+    }
+
+    @Test fun widgetArt() {
+        val k = "GGGGGGGRRGGGGGGGGGGGGGRGGGGGG-".map {
+            when (it) {
+                'G' -> app.heartbeat.core.DayKind.BEAT
+                'R' -> app.heartbeat.core.DayKind.SKIPPED
+                else -> app.heartbeat.core.DayKind.PENDING
+            }
+        }
+        val dir = File("build/screens").apply { mkdirs() }
+        listOf(Palettes.Amber, Palettes.NeonGreenLight).forEach { pal ->
+            val dots = WidgetRenderer.dots(k, 300, pal)
+            val ecg = WidgetRenderer.ecg(k.takeLast(7), 300, 100, pal)
+            val out = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(out)
+            c.drawColor(android.graphics.Color.rgb((pal.background.red * 255).toInt(), (pal.background.green * 255).toInt(), (pal.background.blue * 255).toInt()))
+            c.drawBitmap(dots, 10f, 10f, null)
+            c.drawBitmap(ecg, 330f, 110f, null)
+            File(dir, "widget-art-${pal.key}-${if (pal.isLight) "light" else "dark"}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
