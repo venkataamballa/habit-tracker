@@ -71,6 +71,8 @@ class FlowTest {
         Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         compose.mainClock.autoAdvance = false
+        // The app schedules the daily reminder with WorkManager; give it a synchronous test instance.
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
     }
 
     @After
@@ -292,9 +294,8 @@ class FlowTest {
     private fun tapText(text: String) {
         // The semantics click (what TalkBack does): Robolectric can't inject touches while a second window,
         // such as the snackbar or a dialog, is on top.
-        val nodes = compose.onAllNodes(hasText(text) and hasClickAction())
-        val found = nodes.fetchSemanticsNodes()
-        println("tapText '$text': ${found.size} nodes: " + found.joinToString { "${it.boundsInRoot} ${it.config}" })
+        val byText = compose.onAllNodes(hasText(text) and hasClickAction())
+        val nodes = if (byText.fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()) byText else compose.onAllNodes(clickLabel(text))
         nodes[0].performSemanticsAction(SemanticsActions.OnClick)
     }
 

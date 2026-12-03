@@ -100,7 +100,7 @@ def main():
     tap_text("Start")
     time.sleep(2)
     shot("03-orbit-day1")
-    tap_text("Log today's beat")
+    tap_text("Log today", exact=False)
     time.sleep(4)
     shot("04-day1-logged")
 
