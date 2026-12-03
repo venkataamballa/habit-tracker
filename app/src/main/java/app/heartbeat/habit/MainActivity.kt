@@ -398,6 +398,91 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
         }
     }
 
+    private class TourStep(val title: String, val hint: String, val needsGo: Boolean = false, val setup: suspend () -> Unit, val go: suspend () -> Unit = {})
+
+    private var tourIndex = 0
+    private var tourJob: Job? = null
+
+    private val tour: List<TourStep> by lazy {
+        val steps = ArrayList<TourStep>()
+        suspend fun home(pattern: String, length: Int? = null) {
+            vm.navigate(Screen.Orbit)
+            vm.devFillHistory(pattern, length)
+            delay(600)
+        }
+        steps += TourStep("First beat", "Hold the dot for a second, then let go.", setup = {
+            vm.devFillHistory("", null)
+            delay(800)
+            vm.navigate(Screen.FirstBeat)
+        })
+        PulseCharacter.entries.forEach { c ->
+            steps += TourStep("Daily pulse · ${c.title}", "Tap \u201cLog today\u2019s beat\u201d. Each day picks one of 6 pulse styles; this is ${c.title}.", setup = {
+                DevOverrides.character = c
+                home("B".repeat(10))
+            })
+        }
+        steps += TourStep("Lub-dub", "Tap \u201cLog today\u2019s beat\u201d. It is the 7th day in a row, so it earns a CPR.", setup = { home("B".repeat(6)) })
+        steps += TourStep("Full circle", "Tap \u201cLog today\u2019s beat\u201d. It closes a 30-day ring with no misses.", setup = { home("B".repeat(29)) })
+        steps += TourStep("Habit check", "Tap \u201cLog today\u2019s beat\u201d. Day 21 asks how automatic it feels.", setup = { home("B".repeat(20)) })
+        listOf("compressions" to "Compressions", "spark" to "Spark bridge", "spare" to "Spare beats", "kintsugi" to "Kintsugi").forEach { (k, label) ->
+            val extra = if (k == "compressions") " Then press the middle of the ring 3 times." else ""
+            steps += TourStep(
+                "CPR moment · $label",
+                "You hold a CPR and yesterday was missed. Tap Go to open the app the next day.$extra",
+                needsGo = true,
+                setup = { home("B".repeat(7)) },
+                go = {
+                    DevOverrides.moment = k
+                    vm.navigate(Screen.Orbit)
+                    vm.devFillHistory("B".repeat(7) + "S", null)
+                },
+            )
+        }
+        val gaps = mapOf(
+            Ritual.PLUCK to 3, Ritual.LISTEN to 3, Ritual.SHOCK to 3, Ritual.DROP to 5, Ritual.STITCH to 5,
+            Ritual.BREATHE to 7, Ritual.LANTERN to 7, Ritual.PACEMAKER to 7, Ritual.EMBER to 10,
+        )
+        Ritual.entries.forEach { r ->
+            val days = gaps[r] ?: 3
+            val after = if (r == Ritual.PACEMAKER) "the day after a long ritual" else "$days quiet days"
+            steps += TourStep(
+                "Ritual · ${r.title}",
+                "After $after: tap the main button, then ${app.heartbeat.habit.ui.ritual.instruction(r, false).replaceFirstChar { it.lowercase() }}",
+                setup = {
+                    DevOverrides.ritual = r
+                    home("B".repeat(12) + "S".repeat(days))
+                },
+            )
+        }
+        steps += TourStep("Full heart", "Tap \u201cLog today\u2019s beat\u201d. It is the last day of 66.", setup = { home("B".repeat(65), 66) })
+        steps
+    }
+
+    private fun enterTour(i: Int) {
+        tourIndex = i.coerceIn(0, tour.size - 1)
+        val step = tour[tourIndex]
+        DevOverrides.ritual = null; DevOverrides.moment = null; DevOverrides.character = null
+        DevOverrides.tourTitle = "${tourIndex + 1} of ${tour.size} · ${step.title}"
+        DevOverrides.tourHint = step.hint
+        DevOverrides.tourNeedsGo = step.needsGo
+        tourJob?.cancel()
+        tourJob = vm.viewModelScope.launch { step.setup() }
+    }
+
+    override fun startTour() { stopShow(); enterTour(0) }
+    override fun tourMove(delta: Int) = enterTour(tourIndex + delta)
+    override fun tourGo() {
+        val step = tour[tourIndex]
+        tourJob?.cancel()
+        tourJob = vm.viewModelScope.launch { step.go() }
+    }
+    override fun stopTour() {
+        tourJob?.cancel()
+        DevOverrides.tourTitle = null
+        DevOverrides.ritual = null; DevOverrides.moment = null; DevOverrides.character = null
+        vm.navigate(Screen.Orbit)
+    }
+
     override fun stopShow() {
         show?.cancel()
         show = null

@@ -242,13 +242,16 @@ fun OrbitScreen(
         actions.onUndo()
     }
 
-    /** The main button / ring tap on a waiting day: a ritual day opens the ritual; otherwise the tap logs. */
+    /**
+     * The main button / ring tap on a waiting day: a ritual day opens the ritual (Pacemaker days open its
+     * three-taps-in-time screen, decided 2026-12-03); otherwise the tap logs.
+     */
     fun checkIn() {
         val r = state.ritual
-        if (r != null && r != Ritual.PACEMAKER) {
+        if (r != null) {
             actions.onOpenRitual(r, false)
         } else {
-            play(log = true, source = if (r == Ritual.PACEMAKER) Ritual.PACEMAKER.key else "tap")
+            play(log = true, source = "tap")
         }
     }
 

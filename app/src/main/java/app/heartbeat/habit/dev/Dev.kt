@@ -58,6 +58,12 @@ interface DevHost {
     fun startShow()
 
     fun stopShow()
+
+    /** Step-by-step tour: sets up each interaction's situation and waits for the tester to do it. */
+    fun startTour()
+    fun tourMove(delta: Int)
+    fun tourGo()
+    fun stopTour()
     fun openRitual()
     fun resetFirstTime()
     fun setLook(palette: String, mode: String)
@@ -91,8 +97,14 @@ object DevOverrides {
 
     val autoShow: Boolean get() = showCaption != null
 
+    /** Step-by-step tour state: title ("5 of 21 · Lub-dub"), what to do, and whether "Go" sets it off. */
+    var tourTitle by mutableStateOf<String?>(null)
+    var tourHint by mutableStateOf("")
+    var tourNeedsGo by mutableStateOf(false)
+
     fun clear() {
         showCaption = null
+        tourTitle = null
         character = null; landing = null; ritual = null
         slowMotion = false; reducedMotion = false; showSeed = false; moment = null
     }

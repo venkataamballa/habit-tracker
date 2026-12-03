@@ -248,6 +248,23 @@ private fun DevOverlay(host: DevHost, tools: RealDevTools) {
                 Chip("Stop") { host.stopShow() }
             }
         }
+        val tourTitle = DevOverrides.tourTitle
+        if (tourTitle != null && panel == Panel.NONE) {
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 28.dp, start = 10.dp, end = 10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(DevBg).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(tourTitle, color = DevText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(DevOverrides.tourHint, color = DevDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("‹ Back") { host.tourMove(-1) }
+                    Chip("↺ Again") { host.tourMove(0) }
+                    if (DevOverrides.tourNeedsGo) Chip("Go ▶", selected = true) { host.tourGo() }
+                    Chip("Next ›") { host.tourMove(1) }
+                    Chip("End") { host.stopTour() }
+                }
+            }
+        }
         when (panel) {
             Panel.NONE -> Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 96.dp),
@@ -318,6 +335,12 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             Chip("Close", onClick = onClose)
         }
         Text("Test data only. Your real beats are untouched.", color = DevDim, fontSize = 12.sp)
+
+        Section("Step by step")
+        Text("Sets up each interaction (first beat, pulses, Lub-dub, Full circle, Habit check, CPR moments, all nine rituals, Full heart) and waits for you to do it. Use ‹ and › to move, ↺ to set it up again.", color = DevDim, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("▶ Try each interaction") { host.startTour(); onClose() }
+        }
 
         Section("Auto show")
         Text("Plays every interaction one after the other: daily pulses, Lub-dub, Full circle, CPR moments, all nine rituals, Full heart. About 3 minutes.", color = DevDim, fontSize = 12.sp)
