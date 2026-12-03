@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,9 @@ private const val KEY_OFFSET = "clock_offset"
 private const val KEY_TIME = "clock_time"
 
 private val DevBg = Color(0xF0101418)
+
+/** The tools panel is nearly see-through so the screen under it stays visible. */
+private val DevPanelBg = Color(0x33101418)
 private val DevText = Color(0xFFE8EAED)
 private val DevDim = Color(0xFF9AA0A6)
 private val DevAccent = Color(0xFF4FC3F7)
@@ -279,7 +283,10 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
     var tick by remember { mutableStateOf(0) }
     val summary = remember(tick, host.screenName) { host.stateSummary() }
     Column(
-        Modifier.fillMaxSize().background(DevBg).verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().background(DevPanelBg)
+            // A tap anywhere that is not a button closes the panel (buttons take their own taps first).
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Developer mode", color = DevText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
