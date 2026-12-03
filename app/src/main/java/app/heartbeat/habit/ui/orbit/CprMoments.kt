@@ -94,7 +94,8 @@ internal fun CprMomentLayer(
         var buzzed = 0
         while (!ended) {
             withFrameNanos { now ->
-                clock += ((now - last) / 1_000_000_000f).coerceIn(0f, .1f)
+                // The moment waits while its story card is open, and starts when "Got it" is tapped.
+                if (!showCard) clock += ((now - last) / 1_000_000_000f).coerceIn(0f, .1f)
                 last = now
             }
             // A heartbeat buzz as each day fills, then the end.
@@ -112,7 +113,7 @@ internal fun CprMomentLayer(
                 .fillMaxSize()
                 .pointerInput(event) {
                     detectTapGestures { o ->
-                        if (compressions && presses.size < 3 && hypot(o.x - geo.cx, o.y - geo.cy) < geo.radius * .8f) {
+                        if (!showCard && compressions && presses.size < 3 && hypot(o.x - geo.cx, o.y - geo.cy) < geo.radius * .8f) {
                             presses.add(clock)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }

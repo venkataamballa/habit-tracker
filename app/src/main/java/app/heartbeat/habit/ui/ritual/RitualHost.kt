@@ -82,6 +82,8 @@ fun RitualHost(
     val landed by remember(run) { derivedStateOf { run.committed } }
 
     LaunchedEffect(ritual) { if (!replay) onRemember(ritual) }
+    // The ritual waits while a story card is open, and starts when "Got it" is tapped.
+    val cardOpen = rememberUpdatedState(introOpen || showCard)
     LaunchedEffect(run) {
         run.onTick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         run.onBeat = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -92,7 +94,7 @@ fun RitualHost(
             withFrameNanos { now ->
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, .1f)
                 last = now
-                run.step(dt)
+                if (!cardOpen.value) run.step(dt)
             }
         }
     }
@@ -100,6 +102,7 @@ fun RitualHost(
     val gesture = Modifier.pointerInput(run) {
         awaitEachGesture {
             val down = awaitFirstDown()
+            if (cardOpen.value) return@awaitEachGesture
             val w = size.width.toFloat(); val h = size.height.toFloat()
             fun frameOf(o: Offset) = toFrame(o.x, o.y, w, h)
             val start = frameOf(down.position)
