@@ -12,7 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -290,7 +290,9 @@ class FlowTest {
 
     /** Click the clickable node that shows [text] (skips hidden copies such as the other label of an animated button). */
     private fun tapText(text: String) {
-        compose.onAllNodes(hasText(text) and hasClickAction())[0].performClick()
+        // The semantics click (what TalkBack does): Robolectric can't inject touches while a second window,
+        // such as the snackbar or a dialog, is on top.
+        compose.onAllNodes(hasText(text) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun has(text: String): Boolean =
@@ -300,11 +302,11 @@ class FlowTest {
     private fun click(label: String) {
         val byLabel = compose.onAllNodes(clickLabel(label)).fetchSemanticsNodes(atLeastOneRootRequired = false)
         if (byLabel.isNotEmpty()) {
-            compose.onAllNodes(clickLabel(label))[0].performClick()
+            compose.onAllNodes(clickLabel(label))[0].performSemanticsAction(SemanticsActions.OnClick)
         } else {
             compose.onAllNodes(SemanticsMatcher("contentDescription $label") { n ->
                 n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
-            })[0].performClick()
+            })[0].performSemanticsAction(SemanticsActions.OnClick)
         }
         pump()
     }
