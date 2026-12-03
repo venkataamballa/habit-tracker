@@ -1,6 +1,10 @@
 package app.heartbeat.habit.reminder
 
 import app.heartbeat.habit.data.AppClock
+import app.heartbeat.core.Automaticity
+import app.heartbeat.core.HeartEngine
+import app.heartbeat.core.HeartFacts
+import app.heartbeat.core.ReminderPlan
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -30,7 +34,26 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
             val today = AppClock.today()
             if (!today.isBefore(habit.startDate) && !repo.isLogged(today)) {
-                ReminderNotifications.show(context, habit.name)
+                // Copy follows the heart; after 3+ missed days only on gap days 3, 7, 14 and 30; reminders
+                // fade as the habit-strength score rises (dev guide "Notifications and widgets").
+                val prefs = ServiceLocator.prefs(context).current()
+                val report = HeartEngine.report(
+                    HeartFacts(
+                        start = habit.startDate,
+                        logs = repo.logs.first(),
+                        today = today,
+                        revived = prefs.revived.keys,
+                        paused = prefs.paused,
+                        heartStart = habit.heartStart,
+                        lengthDays = habit.lengthDays,
+                    ),
+                )
+                val latest = repo.checks.first().maxByOrNull { it.date }?.score
+                val paused = today in prefs.paused
+                if (!paused && ReminderPlan.remindOnGapDay(report.gap) && (report.gap > 0 || Automaticity.reminderToday(latest, report.dayNumber))) {
+                    val (title, text) = ReminderPlan.copy(habit.name, report.label, habit.cue, habit.smallest, report.gap)
+                    ReminderNotifications.show(context, habit.name, title, text)
+                }
             }
             // Good moment to bring the widget's "today" up to date as well.
             try {

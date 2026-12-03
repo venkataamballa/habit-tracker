@@ -53,6 +53,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         viewModel = ViewModelProvider(this, MainViewModel.Factory)[MainViewModel::class.java]
         setContent { HeartbeatRoot(viewModel) }
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** The widget on a ritual day opens the app straight into today's ritual. */
+    private fun handleIntent(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_RITUAL, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_RITUAL)
+            viewModel.openRitualWhenReady()
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_RITUAL = "app.heartbeat.habit.extra.OPEN_RITUAL"
     }
 
     override fun onResume() {

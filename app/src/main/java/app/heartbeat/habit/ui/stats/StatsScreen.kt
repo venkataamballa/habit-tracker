@@ -211,7 +211,8 @@ private fun HeartGroup(home: HomeState) {
     Row(Modifier.fillMaxWidth()) {
         Figure(value = home.report.label.label, label = "heart", highlight = true, modifier = Modifier.weight(1f))
         Figure(value = home.report.cprHeld.toString(), label = "CPR held", highlight = false, modifier = Modifier.weight(1f))
-        Figure(value = comebacks.toString(), label = if (comebacks == 1) "comeback" else "comebacks", highlight = false, modifier = Modifier.weight(1f))
+        Figure(value = home.prefs.revived.size.toString(), label = "CPR used", highlight = false, modifier = Modifier.weight(1f))
+        Figure(value = comebacks.toString(), label = if (comebacks == 1) "recovery" else "recoveries", highlight = false, modifier = Modifier.weight(1f))
     }
     if (home.checks.isNotEmpty()) {
         Spacer(Modifier.height(24.dp))

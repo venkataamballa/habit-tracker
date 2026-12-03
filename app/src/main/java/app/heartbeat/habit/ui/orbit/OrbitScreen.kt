@@ -267,7 +267,7 @@ fun OrbitScreen(
         phase == CheckInPhase.RUNNING -> " "
         state.totalBeats == 0 -> "Your first beat is waiting"
         state.ritual == Ritual.PACEMAKER -> "Finding its rhythm · tap along"
-        state.gap > 0 -> "One beat brings it back"
+        state.gap > 0 -> "Everyone misses days. One beat brings it back"
         else -> "Today’s beat is waiting"
     }
     val bright = (if (phase == CheckInPhase.IDLE) state.currentStreak else streakNow) >= 30

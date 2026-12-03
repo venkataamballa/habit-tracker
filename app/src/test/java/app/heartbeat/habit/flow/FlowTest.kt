@@ -4,6 +4,8 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -14,6 +16,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.heartbeat.core.BeatLog
+import app.heartbeat.core.ComebackTier
 import app.heartbeat.core.Ritual
 import app.heartbeat.habit.HeartbeatApp
 import app.heartbeat.habit.MainActivity
@@ -116,15 +119,15 @@ class FlowTest {
 
     @Test
     fun missedThree_opensShortRitual_justLogToday() =
-        ritualFlow(pattern = "GGGG" + "RRR", button = "Bring your heart back", allowed = Ritual.forTier(app.heartbeat.core.ComebackTier.SHORT), name = "gap3")
+        ritualFlow(pattern = "GGGG" + "RRR", button = "Bring your heart back", allowed = Ritual.forTier(ComebackTier.SHORT), name = "gap3")
 
     @Test
     fun missedFive_opensMidRitual() =
-        ritualFlow(pattern = "GGGG" + "RRRRR", button = "Bring your heart back", allowed = Ritual.forTier(app.heartbeat.core.ComebackTier.MID), name = "gap5")
+        ritualFlow(pattern = "GGGG" + "RRRRR", button = "Bring your heart back", allowed = Ritual.forTier(ComebackTier.MID), name = "gap5")
 
     @Test
     fun missedSeven_opensLongRitual_thenPacemaker() {
-        ritualFlow(pattern = "GGGG" + "RRRRRRR", button = "Bring your heart back", allowed = Ritual.forTier(app.heartbeat.core.ComebackTier.LONG), name = "gap7")
+        ritualFlow(pattern = "GGGG" + "RRRRRRR", button = "Bring your heart back", allowed = Ritual.forTier(ComebackTier.LONG), name = "gap7")
         // Next day: Recovering, the Pacemaker tap.
         scenario?.close()
         AppClock.offsetDays = 1
@@ -288,7 +291,7 @@ class FlowTest {
             compose.onAllNodes(clickLabel(label))[0].performClick()
         } else {
             compose.onAllNodes(SemanticsMatcher("contentDescription $label") { n ->
-                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.contains(label) == true
+                n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
             })[0].performClick()
         }
         pump()

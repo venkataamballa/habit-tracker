@@ -92,6 +92,8 @@ fun RitualHost(
     var dragY by remember { mutableFloatStateOf(0f) }
     var holdJob by remember { mutableStateOf<Job?>(null) }
     var breaths by remember(ritual) { mutableIntStateOf(0) }
+    /** "Hold a little longer" after letting go early; cleared on the next touch. */
+    var early by remember(ritual) { mutableStateOf(false) }
 
     LaunchedEffect(ritual) { if (!replay) onRemember(ritual) }
 
@@ -112,6 +114,7 @@ fun RitualHost(
         awaitEachGesture {
             val down = awaitFirstDown()
             val start = down.position
+            early = false
             dragX = 0f
             dragY = 0f
             when {
@@ -160,19 +163,22 @@ fun RitualHost(
                 when (ritual) {
                     Ritual.PLUCK -> {
                         dragX = 0f; dragY = 0f
-                        if (progress.value >= 0.95f) finish() else scope.launch { progress.animateTo(0f, tween(250)) }
+                        if (progress.value >= 0.95f) finish() else { early = progress.value > 0.05f; scope.launch { progress.animateTo(0f, tween(250)) } }
                     }
                     Ritual.STITCH -> {
-                        if (progress.value >= 0.95f) finish() else scope.launch { progress.animateTo(0f, tween(250)) }
+                        if (progress.value >= 0.95f) finish() else { early = progress.value > 0.05f; scope.launch { progress.animateTo(0f, tween(250)) } }
                     }
                     Ritual.SHOCK -> {
                         // Shock fires on release once charged.
                         holdJob?.cancel()
-                        if (progress.value >= 0.6f) finish() else scope.launch { progress.animateTo(0f, tween(300)) }
+                        if (progress.value >= 0.6f) finish() else { early = true; scope.launch { progress.animateTo(0f, tween(300)) } }
                     }
                     else -> {
                         if (!done) {
                             holdJob?.cancel()
+                            // A finished breath snaps back to 0 while still held: that release is not "early".
+                            early = progress.value > 0.02f
+                            if (early) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch { progress.animateTo(0f, tween(400)) }
                         }
                     }
@@ -212,7 +218,7 @@ fun RitualHost(
             if (showCard || introFirst) {
                 val title = if (introFirst && !showCard) "Comeback rituals" else ritual.title
                 val text = if (introFirst && !showCard) {
-                    "When you miss a few days, coming back is a small ritual instead of a plain tap. You can always just log today."
+                    "Everyone misses days. Coming back is the habit. After 2 or more quiet days, the check-in becomes a small ritual to welcome you back: a bigger gap, a slightly bigger moment. You can always just log today."
                 } else {
                     ritual.card
                 }
@@ -233,7 +239,13 @@ fun RitualHost(
         }
 
         Text(
-            if (done) ritual.doneCopy else instruction(ritual, tapMode, breaths),
+            when {
+                done -> ritual.doneCopy
+                early && ritual == Ritual.STITCH -> "Carry the needle all the way across"
+                early && ritual == Ritual.PLUCK -> "Pull a little further"
+                early -> "Hold a little longer"
+                else -> instruction(ritual, tapMode, breaths)
+            },
             color = if (done) Accent.accent else Accent.text,
             fontSize = if (done) 22.sp else 15.sp,
             fontWeight = if (done) FontWeight.Bold else FontWeight.Normal,

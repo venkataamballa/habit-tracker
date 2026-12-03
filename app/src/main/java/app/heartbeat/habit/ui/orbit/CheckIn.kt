@@ -236,6 +236,8 @@ internal fun BeatCount(
             text = status,
             color = statusTint,
             fontSize = 13.sp,
+            lineHeight = 17.sp,
+            maxLines = 2,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 3.dp),
         )

@@ -53,7 +53,7 @@ object ReminderNotifications {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
     @SuppressLint("MissingPermission") // checked just below
-    fun show(context: Context, habitName: String) {
+    fun show(context: Context, habitName: String, title: String = "Today's beat is waiting", text: String = habitName) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -74,8 +74,8 @@ object ReminderNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_heartbeat)
             .setColor(Accent.accent.toArgb())
-            .setContentTitle("Today's beat is waiting")
-            .setContentText(habitName)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(open)
             .addAction(R.drawable.ic_stat_heartbeat, "Log it", log)
             .setAutoCancel(true)

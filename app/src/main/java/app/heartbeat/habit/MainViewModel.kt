@@ -117,6 +117,19 @@ class MainViewModel(
 
     private var spending = false
 
+    /** Set by the widget on a ritual day; consumed once the home state is ready. */
+    @Volatile private var openRitualPending = false
+
+    fun openRitualWhenReady() {
+        openRitualPending = true
+        val s = uiState.value
+        if (s is MainUiState.Ready && s.home.report.autoSpend.isEmpty()) {
+            openRitualPending = false
+            val r = s.home.ritual
+            if (r != null && r != Ritual.PACEMAKER && !s.home.report.todayLogged) _screen.value = Screen.RitualScreen(r)
+        }
+    }
+
     init {
         viewModelScope.launch {
             while (isActive) {
@@ -130,6 +143,11 @@ class MainViewModel(
         viewModelScope.launch {
             uiState.collect { s ->
                 if (s is MainUiState.Ready && s.home.report.autoSpend.isNotEmpty() && !spending) spend(s.home)
+                if (s is MainUiState.Ready && openRitualPending && s.home.report.autoSpend.isEmpty()) {
+                    openRitualPending = false
+                    val r = s.home.ritual
+                    if (r != null && r != Ritual.PACEMAKER && !s.home.report.todayLogged) _screen.value = Screen.RitualScreen(r)
+                }
             }
         }
     }

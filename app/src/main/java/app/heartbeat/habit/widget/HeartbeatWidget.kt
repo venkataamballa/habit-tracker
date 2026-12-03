@@ -1,6 +1,8 @@
 package app.heartbeat.habit.widget
 
 import android.content.Context
+import android.content.Intent
+import androidx.glance.appwidget.action.actionStartActivity
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
@@ -183,16 +185,21 @@ private fun WidgetContent(state: WidgetState, style: WidgetStyle) {
         base.background(ImageProvider(bitmap))
     }
 
-    val action = if (state.hasHabit && !state.todayLogged) {
-        actionRunCallback<LogTodayAction>()
-    } else {
-        actionStartActivity<MainActivity>()
+    val action = when {
+        // A ritual day: open the app straight into today's ritual (dev guide screen 37).
+        state.hasHabit && state.comeback -> actionStartActivity(
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_RITUAL, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        state.hasHabit && !state.todayLogged -> actionRunCallback<LogTodayAction>()
+        else -> actionStartActivity<MainActivity>()
     }
 
     val status = when {
         !state.hasHabit -> "Set up"
         state.todayLogged -> "Beat logged"
-        state.comeback -> "Tap to bring it back"
+        state.comeback -> "Bring it back"
         else -> "Tap to log"
     }
     val statusColor = when {
