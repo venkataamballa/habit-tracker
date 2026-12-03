@@ -133,9 +133,9 @@ internal object RealDevTools : DevTools {
 }
 
 /** One saved test comment. */
-private data class DevComment(val id: String, val screen: String, val note: String, val state: Map<String, String>, val shot: File?)
+internal data class DevComment(val id: String, val screen: String, val note: String, val state: Map<String, String>, val shot: File?)
 
-private object CommentStore {
+internal object CommentStore {
     fun dir(context: Context): File = File(context.filesDir, "dev-comments").apply { mkdirs() }
 
     fun list(context: Context): List<File> =
