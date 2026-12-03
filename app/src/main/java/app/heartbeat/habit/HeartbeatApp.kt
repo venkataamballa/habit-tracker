@@ -1,5 +1,7 @@
 package app.heartbeat.habit
 
+import app.heartbeat.habit.dev.Dev
+import app.heartbeat.habit.dev.DevToolsFactory
 import android.app.Application
 import android.util.Log
 import app.heartbeat.habit.data.ServiceLocator
@@ -22,8 +24,8 @@ class HeartbeatApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // Developer mode (debug builds only; release gets the no-op). Must come before any data access.
-        app.heartbeat.habit.dev.Dev.tools = app.heartbeat.habit.dev.DevToolsFactory.create()
-        app.heartbeat.habit.dev.Dev.tools.install(this)
+        Dev.tools = DevToolsFactory.create()
+        Dev.tools.install(this)
         // Warm up the single repository instance (the database opens lazily on first query).
         ServiceLocator.repository(this)
         // Developer C: widget refresh + reminder-notification cleanup on every data change.

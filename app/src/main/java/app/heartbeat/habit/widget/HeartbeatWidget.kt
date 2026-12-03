@@ -1,5 +1,6 @@
 package app.heartbeat.habit.widget
 
+import app.heartbeat.habit.data.AppClock
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
@@ -111,7 +112,7 @@ class HeartbeatWidget : GlanceAppWidget() {
     /** Emits today's date now and again just after each local midnight. */
     private fun today(): Flow<LocalDate> = flow {
         while (true) {
-            emit(app.heartbeat.habit.data.AppClock.today())
+            emit(AppClock.today())
             delay(Journey.millisUntilNextMidnight(ZonedDateTime.now()))
         }
     }

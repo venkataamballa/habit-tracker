@@ -118,10 +118,14 @@ class AppSmokeTest {
 
     @Test fun rituals() {
         val h = home(today.minusDays(12), pattern(13, "GGGGGGGGGRRR-"))
-        Ritual.entries.forEach { r ->
-            shot("ritual-${r.key}") {
-                RitualHost(r, replay = false, home = h, onRemember = {}, onComplete = {}, onSeen = {}, onFixDay = {}, onClose = {})
-            }
+        val current = androidx.compose.runtime.mutableStateOf(Ritual.PLUCK)
+        shot("ritual-${Ritual.PLUCK.key}") {
+            RitualHost(current.value, replay = false, home = h, onRemember = {}, onComplete = {}, onSeen = {}, onFixDay = {}, onClose = {})
+        }
+        Ritual.entries.drop(1).forEach { r ->
+            current.value = r
+            compose.mainClock.advanceTimeBy(1_000)
+            capture("ritual-${r.key}")
         }
     }
 
@@ -155,6 +159,10 @@ class AppSmokeTest {
             }
         }
         compose.mainClock.advanceTimeBy(2_000)
+        capture(name)
+    }
+
+    private fun capture(name: String) {
         // Draw the window directly: captureToImage() waits for idle, which never comes with the
         // ring's endless idle animations.
         val view = compose.activity.window.decorView

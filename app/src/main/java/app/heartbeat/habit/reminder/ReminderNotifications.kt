@@ -1,5 +1,6 @@
 package app.heartbeat.habit.reminder
 
+import app.heartbeat.habit.data.AppClock
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -108,7 +109,7 @@ object ReminderNotifications {
         ServiceLocator.listeners += DataChangeListener { ctx ->
             scope.launch {
                 try {
-                    if (ServiceLocator.repository(ctx).isLogged(app.heartbeat.habit.data.AppClock.today())) cancel(ctx)
+                    if (ServiceLocator.repository(ctx).isLogged(AppClock.today())) cancel(ctx)
                 } catch (e: Exception) {
                     Log.w(TAG, "Reminder check failed", e)
                 }

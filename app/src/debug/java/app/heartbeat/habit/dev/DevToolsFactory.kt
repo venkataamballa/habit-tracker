@@ -283,7 +283,7 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Developer mode", color = DevText, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Chip("Close", onClose)
+            Chip("Close", onClick = onClose)
         }
         Text("Test data only. Your real beats are untouched.", color = DevDim, fontSize = 12.sp)
 

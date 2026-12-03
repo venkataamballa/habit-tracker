@@ -13,11 +13,15 @@ Source of truth: the Heartbeat development guide (Claude Doc) and the screen tre
 1. [x] Core: HeartEngine (gap, ladder tier, badge, CPR auto-spend, Recovering, Ember heart start, paused days,
    habit length and laps), RitualPicker, Seed, PulseEngine (6 characters x 5 landings, sliding values),
    Automaticity (SRBAI), ReminderPlan. Tests: HeartEngineTest, PulseEngineTest.
-2. [ ] Data + theme + Orbit home (new header, badge, thread, trimmed Relay A, daily pulse).
-3. [ ] Developer mode (debug source set only).
-4. [ ] Ritual host + rituals + CPR moments.
-5. [ ] Moments, Settings screens, History, Stats.
-6. [ ] Widgets.
+2. [x] Data (Room v2 + migration test, prefs, AppClock) + theme (Amber/Neon, dark/light/system) + Orbit home
+   (header, cue, heart badge with CPR dots, hairline thread, trimmed Relay A, daily pulse, tree rings).
+3. [x] Developer mode: `src/debug` only (release gets NoDevTools). Settings > tap version 7 times. Separate test DB
+   and prefs; clock shift; fill-history patterns; pulse/ritual/moment overrides; look; comments with screenshot +
+   markup + note; Export report zip (share sheet).
+4. [x] Ritual host (story card, ?, Just log today, tap-instead-of-hold, replay) + 9 rituals; CPR moments layer.
+5. [x] Moments (lub-dub, full circle, habit check, Full heart), Settings, Appearance, Comeback, History, Stats,
+   first-run with cue / smallest / why / How long.
+6. [ ] Widgets: unchanged from the POC (Dots / Big number restyle not done).
 
 ## Open (not guessed)
 - Panel item 9: Shock paddles look and the name "CPR": built as specced, name kept.
