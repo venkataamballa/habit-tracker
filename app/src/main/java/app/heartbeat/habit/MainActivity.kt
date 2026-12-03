@@ -329,7 +329,20 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
     override fun resetFirstTime() = vm.devResetFirstTime()
     override fun setLook(palette: String, mode: String) = vm.setLook(palette, mode)
     override fun setBeatScale(scale: Float) = vm.setBeatScale(scale)
-    override fun trigger(moment: String) { DevOverrides.moment = moment }
+    /**
+     * Sets up test history so [moment] plays on the next "Log today's beat" (CPR moments play as soon as home
+     * opens, because yesterday is a missed day that a held CPR covers).
+     */
+    override fun trigger(moment: String) {
+        DevOverrides.moment = moment
+        when (moment) {
+            "lubdub" -> vm.devFillHistory("B".repeat(6), null) // today is the 7th in a row
+            "fullcircle" -> vm.devFillHistory("B".repeat(29), null) // today closes a 30-beat ring
+            "check" -> vm.devFillHistory("B".repeat(20), null) // today is day 21
+            "lastday" -> vm.devFillHistory("B".repeat(65), 66) // today is day 66 of 66
+            else -> vm.devFillHistory("B".repeat(7) + "S", null) // CPR earned, then yesterday missed
+        }
+    }
     override fun sendReminder() {
         val h = home ?: return
         ReminderNotifications.show(context, h.habit.name)

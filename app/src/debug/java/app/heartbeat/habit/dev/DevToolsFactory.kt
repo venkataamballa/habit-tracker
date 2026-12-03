@@ -360,7 +360,11 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("lubdub" to "Lub-dub", "fullcircle" to "Full circle", "check" to "Habit check", "lastday" to "Full heart",
                 "compressions" to "Compressions", "spark" to "Spark bridge", "spare" to "Spare beats", "kintsugi" to "Kintsugi").forEach { (k, label) ->
-                Chip(label) { host.trigger(k); onClose() }
+                Chip(label) {
+                    host.trigger(k)
+                    onToast(if (k in setOf("lubdub", "fullcircle", "check", "lastday")) "$label set up. Tap Log today\u2019s beat" else "$label plays now")
+                    onClose()
+                }
             }
             Chip("Reset first-time cards") { host.resetFirstTime(); onToast("Story cards will show again") }
         }
