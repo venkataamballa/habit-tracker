@@ -136,7 +136,8 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             while (isActive) {
-                delay(Journey.millisUntilNextMidnight(AppClock.zonedNow()))
+                // Re-check at least every second so the dev fast clock (and speed changes) roll the day on time.
+                delay(AppClock.realMillisUntilNextMidnight().coerceAtMost(if (AppClock.dayMinutes != null) 1_000L else 60_000L))
                 refreshToday()
             }
         }

@@ -81,6 +81,9 @@ private const val PREFS = "heartbeat_dev_mode"
 private const val KEY_ON = "on"
 private const val KEY_OFFSET = "clock_offset"
 private const val KEY_TIME = "clock_time"
+private const val KEY_FAST_MIN = "clock_fast_minutes"
+private const val KEY_FAST_REAL = "clock_fast_real"
+private const val KEY_FAST_APP = "clock_fast_app"
 
 private val DevBg = Color(0xF0101418)
 
@@ -99,7 +102,7 @@ internal object RealDevTools : DevTools {
     override fun setOn(context: Context, on: Boolean) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val e = p.edit().putBoolean(KEY_ON, on)
-        if (!on) e.remove(KEY_OFFSET).remove(KEY_TIME)
+        if (!on) e.remove(KEY_OFFSET).remove(KEY_TIME).remove(KEY_FAST_MIN).remove(KEY_FAST_REAL).remove(KEY_FAST_APP)
         e.commit()
         restart(context)
     }
@@ -112,12 +115,22 @@ internal object RealDevTools : DevTools {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         AppClock.offsetDays = p.getLong(KEY_OFFSET, 0L)
         AppClock.fixedTime = p.getString(KEY_TIME, null)?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        val fast = p.getInt(KEY_FAST_MIN, 0)
+        val fastApp = p.getString(KEY_FAST_APP, null)?.let { runCatching { java.time.LocalDateTime.parse(it) }.getOrNull() }
+        if (fast > 0 && fastApp != null) {
+            AppClock.dayMinutes = fast
+            AppClock.fastRealStart = p.getLong(KEY_FAST_REAL, System.currentTimeMillis())
+            AppClock.fastAppStart = fastApp
+        }
     }
 
     fun saveClock(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_OFFSET, AppClock.offsetDays)
             .putString(KEY_TIME, AppClock.fixedTime?.toString())
+            .putInt(KEY_FAST_MIN, AppClock.dayMinutes ?: 0)
+            .putLong(KEY_FAST_REAL, AppClock.fastRealStart)
+            .putString(KEY_FAST_APP, AppClock.fastAppStart?.toString())
             .apply()
     }
 
@@ -301,12 +314,26 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(-7L, -1L, 1L, 2L, 4L, 7L, 30L).forEach { d ->
                 Chip(if (d > 0) "+$d day" else "$d day") {
-                    AppClock.offsetDays += d; tools.saveClock(context); host.clockChanged(); tick++
+                    AppClock.shiftDays(d); tools.saveClock(context); host.clockChanged(); tick++
                 }
             }
             Chip("23:59") { AppClock.fixedTime = LocalTime.of(23, 59); tools.saveClock(context); host.clockChanged(); tick++ }
             Chip("00:01") { AppClock.fixedTime = LocalTime.of(0, 1); tools.saveClock(context); host.clockChanged(); tick++ }
             Chip("Real clock") { AppClock.reset(); tools.saveClock(context); host.clockChanged(); tick++ }
+        }
+
+        Section("Fast days (" + (AppClock.dayMinutes?.let { "a day lasts $it min" } ?: "normal speed") + ")")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(3, 5, 10).forEach { m ->
+                Chip("Day = $m min", selected = AppClock.dayMinutes == m) {
+                    AppClock.startFast(m); tools.saveClock(context); host.clockChanged(); tick++
+                    onToast("A day now lasts $m minutes")
+                }
+            }
+            Chip("Normal speed", selected = AppClock.dayMinutes == null) {
+                if (AppClock.dayMinutes != null) AppClock.stopFast()
+                tools.saveClock(context); host.clockChanged(); tick++
+            }
         }
 
         Section("Fill history (B beat, S skip, P pause)")
