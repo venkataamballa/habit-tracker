@@ -162,6 +162,9 @@ def main():
         shot("15-missed10-orbit")
         # Comment + export.
         tap_text("DEV", required=False)
+        for _ in range(4):
+            sh("shell", "input", "swipe", str(w // 2), str(int(h * 0.8)), str(w // 2), str(int(h * 0.2)), "300")
+            time.sleep(0.4)
         tap_text("Comment on this screen", required=False)
         time.sleep(2)
         shot("16-comment-editor")

@@ -134,13 +134,14 @@ private fun HitRate(stats: Stats) {
 }
 
 @Composable
-private fun Figure(value: String, label: String, highlight: Boolean, modifier: Modifier = Modifier) {
+private fun Figure(value: String, label: String, highlight: Boolean, modifier: Modifier = Modifier, size: Int = 32) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             color = if (highlight) Accent.accent else Accent.text,
-            fontSize = 32.sp,
+            fontSize = size.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
         Text(label, color = Accent.textSecondary, fontSize = 13.sp)
     }
@@ -209,7 +210,7 @@ private fun HeartGroup(home: HomeState) {
     Text("Your heart", color = Accent.textSecondary, fontSize = 13.sp)
     Spacer(Modifier.height(16.dp))
     Row(Modifier.fillMaxWidth()) {
-        Figure(value = home.report.label.label, label = "heart", highlight = true, modifier = Modifier.weight(1f))
+        Figure(value = home.report.label.label, label = "heart", highlight = true, modifier = Modifier.weight(1.4f), size = 20)
         Figure(value = home.report.cprHeld.toString(), label = "CPR held", highlight = false, modifier = Modifier.weight(1f))
         Figure(value = home.prefs.revived.size.toString(), label = "CPR used", highlight = false, modifier = Modifier.weight(1f))
         Figure(value = comebacks.toString(), label = if (comebacks == 1) "recovery" else "recoveries", highlight = false, modifier = Modifier.weight(1f))

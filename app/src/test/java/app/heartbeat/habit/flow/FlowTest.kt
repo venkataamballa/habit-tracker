@@ -269,7 +269,7 @@ class FlowTest {
             val logs = pattern.mapIndexedNotNull { i, c -> if (c == 'G') BeatLog(start.plusDays(i.toLong())) else null }
             repo.replaceLogs(logs)
             val paused = pattern.mapIndexedNotNull { i, c -> if (c == 'P') start.plusDays(i.toLong()) else null }.toSet()
-            ServiceLocator.prefs(app).update { it.copy(paused = paused, seen = it.seen + "card:orbit") }
+            ServiceLocator.prefs(app).update { it.copy(paused = paused, seen = it.seen + "card:orbit", palette = "amber", mode = "system") }
         }
     }
 

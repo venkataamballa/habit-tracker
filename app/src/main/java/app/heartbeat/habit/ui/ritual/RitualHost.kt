@@ -87,7 +87,7 @@ fun RitualHost(
     val progress = remember(ritual) { Animatable(0f) }
     var done by remember(ritual) { mutableStateOf(false) }
     var showCard by remember(ritual) { mutableStateOf("card:${ritual.key}" !in home.prefs.seen) }
-    val introFirst = "intro" !in home.prefs.seen && !replay
+    var introOpen by remember(ritual) { mutableStateOf("intro" !in home.prefs.seen && !replay) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var holdJob by remember { mutableStateOf<Job?>(null) }
@@ -202,7 +202,7 @@ fun RitualHost(
                 color = Accent.textSecondary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { showCard = true }.padding(horizontal = 18.dp, vertical = 8.dp),
+                modifier = Modifier.clickable { introOpen = false; showCard = true }.padding(horizontal = 18.dp, vertical = 8.dp),
             )
         }
         Text(
@@ -215,23 +215,25 @@ fun RitualHost(
 
         Box(Modifier.weight(1f).fillMaxWidth().then(gesture), contentAlignment = Alignment.Center) {
             RitualCanvas(ritual, progress.value, done, breaths, dragX, dragY)
-            if (showCard || introFirst) {
-                val title = if (introFirst && !showCard) "Comeback rituals" else ritual.title
-                val text = if (introFirst && !showCard) {
-                    "Everyone misses days. Coming back is the habit. After 2 or more quiet days, the check-in becomes a small ritual to welcome you back: a bigger gap, a slightly bigger moment. You can always just log today."
-                } else {
-                    ritual.card
-                }
+            // The first ritual ever opens with the Rituals intro, then the ritual's own story card.
+            if (introOpen) {
                 StoryCard(
-                    title = title,
-                    text = text,
+                    title = "Comeback rituals",
+                    text = "Everyone misses days. Coming back is the habit. After 2 or more quiet days, the check-in " +
+                        "becomes a small ritual to welcome you back: a bigger gap, a slightly bigger moment. You can always just log today.",
                     onGotIt = {
-                        if (showCard) {
-                            showCard = false
-                            onSeen("card:${ritual.key}")
-                        } else {
-                            onSeen("intro")
-                        }
+                        introOpen = false
+                        onSeen("intro")
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+                )
+            } else if (showCard) {
+                StoryCard(
+                    title = ritual.title,
+                    text = ritual.card,
+                    onGotIt = {
+                        showCard = false
+                        onSeen("card:${ritual.key}")
                     },
                     modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
                 )
