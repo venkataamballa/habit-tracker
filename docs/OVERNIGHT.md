@@ -21,7 +21,7 @@ Source of truth: the Heartbeat development guide (Claude Doc) and the screen tre
 4. [x] Ritual host (story card, ?, Just log today, tap-instead-of-hold, replay) + 9 rituals; CPR moments layer.
 5. [x] Moments (lub-dub, full circle, habit check, Full heart), Settings, Appearance, Comeback, History, Stats,
    first-run with cue / smallest / why / How long.
-6. [ ] Widgets: unchanged from the POC (Dots / Big number restyle not done).
+6. [x] Widgets: Dots (30 days clockwise from 6, today glowing) and Big number (count + 7-day heartbeat line); follow palette + light/dark.
 
 ## Open (not guessed)
 - Panel item 9: Shock paddles look and the name "CPR": built as specced, name kept.
