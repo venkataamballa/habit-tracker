@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -74,6 +76,9 @@ class FlowTest {
     @After
     fun tearDown() {
         scenario?.close()
+        // Let the closed activity's view model finish its database work before the next test resets it.
+        pump(300)
+        Thread.sleep(300)
         ThemeState.palette = Palettes.Amber
     }
 
@@ -85,14 +90,14 @@ class FlowTest {
         shot("flow-01-first-run")
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("Read 10 pages")
         pump()
-        compose.onAllNodesWithText("Start")[0].performClick()
+        tapText("Start")
         waitFor("Orbit after Start") { has("Log today's beat") }
         val habit = runBlocking { repo().habit.first() }
         assertNotNull(habit)
         assertEquals(66, habit!!.lengthDays)
         shot("flow-02-day1-waiting")
 
-        compose.onAllNodesWithText("Log today's beat")[0].performClick()
+        tapText("Log today's beat")
         waitFor("today logged") { logs().any { it.date == today } }
         assertEquals(BeatLog.SOURCE_TAP, logs().single().source)
         pump(3000)
@@ -130,6 +135,8 @@ class FlowTest {
         ritualFlow(pattern = "GGGG" + "RRRRRRR", button = "Bring your heart back", allowed = Ritual.forTier(ComebackTier.LONG), name = "gap7")
         // Next day: Recovering, the Pacemaker tap.
         scenario?.close()
+        pump(300)
+        Thread.sleep(300)
         AppClock.offsetDays = 1
         ServiceLocator.resetForTests()
         open()
@@ -167,7 +174,7 @@ class FlowTest {
         tapLog("Log today's beat")
         waitFor("habit check") { has("How automatic does it feel?") }
         shot("flow-07-day21-check")
-        compose.onAllNodesWithText("Not now")[0].performClick()
+        tapText("Not now")
         pump()
     }
 
@@ -179,12 +186,12 @@ class FlowTest {
         // Day 66 is also a habit-check day: that card comes first.
         waitFor("check or full heart") { has("How automatic does it feel?") || has("Keep it beating") }
         if (has("Not now")) {
-            compose.onAllNodesWithText("Not now")[0].performClick()
+            tapText("Not now")
             pump()
         }
         waitFor("Full heart") { has("Keep it beating") }
         shot("flow-08-full-heart")
-        compose.onAllNodesWithText("Keep it beating")[0].performClick()
+        tapText("Keep it beating")
         waitFor("endless") { runBlocking { repo().habit.first()?.lengthDays } == null }
     }
 
@@ -209,7 +216,7 @@ class FlowTest {
         click("Open settings")
         waitFor("settings") { has("How long") }
         shot("flow-11-settings")
-        compose.onAllNodesWithText("How long")[0].performClick()
+        tapText("How long")
         pump()
         shot("flow-12-how-long")
     }
@@ -239,13 +246,13 @@ class FlowTest {
         open()
         waitFor("comeback button '$button'") { has(button) }
         shot("flow-$name-orbit")
-        compose.onAllNodesWithText(button)[0].performClick()
+        tapText(button)
         waitFor("ritual screen") { has("Just log today") }
         val shown = allowed.firstOrNull { has(it.title) }
         assertNotNull("one of ${allowed.map { it.title }} is shown", shown)
         pump(1000)
         shot("flow-$name-ritual-${shown!!.key}")
-        compose.onAllNodesWithText("Just log today")[0].performClick()
+        tapText("Just log today")
         waitFor("logged by ritual") { logs().any { it.date == today } }
         assertEquals(shown.key, logs().first { it.date == today }.source)
         pump(1000)
@@ -276,9 +283,14 @@ class FlowTest {
     private fun tapLog(label: String) {
         waitFor("button '$label'") { has(label) }
         val before = logs().size
-        compose.onAllNodesWithText(label)[0].performClick()
+        tapText(label)
         waitFor("a new beat") { logs().size == before + 1 }
         pump(1500)
+    }
+
+    /** Click the clickable node that shows [text] (skips hidden copies such as the other label of an animated button). */
+    private fun tapText(text: String) {
+        compose.onAllNodes(hasText(text) and hasClickAction())[0].performClick()
     }
 
     private fun has(text: String): Boolean =
