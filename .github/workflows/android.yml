@@ -73,3 +73,41 @@ jobs:
           gh release create "$TAG" heartbeat-poc.apk $(ls screens.zip 2>/dev/null) --prerelease --target "$GITHUB_SHA" \
             --title "Heartbeat POC (${GITHUB_REF_NAME} @ ${GITHUB_SHA::7})" \
             --notes "Debug build of the Heartbeat habit tracker proof of concept from branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA}. Install on Android 8+ by opening the APK on the phone."
+
+  emulator:
+    # Walks the debug APK on a real Android emulator and publishes the screenshots next to the APK.
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: heartbeat-debug-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: adb install -r apk/app-debug.apk && python3 .github/scripts/emulator_walk.py
+      - name: Publish emulator screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BR="${GITHUB_REF_NAME//\//-}"
+          TAG="poc-${BR}"
+          (cd emu 2>/dev/null && zip -q ../emulator.zip *) || true
+          [ -f emulator.zip ] && gh release upload "$TAG" emulator.zip --clobber || true
+          python3 -c "import os;t=open('emu/walk.log').read()[:3000] if os.path.exists('emu/walk.log') else 'no walk log';print('::notice title=Emulator walk::'+t.replace('%','%25').replace(chr(10),'%0A'))"
