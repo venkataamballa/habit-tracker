@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -278,9 +279,27 @@ private fun FullHeartArt(modifier: Modifier) {
     }
 }
 
-/** A first-time story card: two or three lines and "Got it". Never blocks the gesture underneath. */
+/** Taps that land outside an open story card call [nudge]; the card's "Got it" then flashes so it is clear what to press. */
+internal object StoryNudge {
+    var tick by mutableIntStateOf(0)
+        private set
+
+    fun nudge() { tick++ }
+}
+
+/** A first-time story card: two or three lines and "Got it". The screen underneath waits until it is tapped. */
 @Composable
 internal fun StoryCard(title: String, text: String, onGotIt: () -> Unit, modifier: Modifier = Modifier) {
+    val flash = remember { Animatable(0f) }
+    val shownAt = remember { StoryNudge.tick }
+    val tick = StoryNudge.tick
+    LaunchedEffect(tick) {
+        if (tick != shownAt) {
+            flash.snapTo(1f)
+            flash.animateTo(0f, tween(800))
+        }
+    }
+    val f = flash.value
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -295,7 +314,15 @@ internal fun StoryCard(title: String, text: String, onGotIt: () -> Unit, modifie
             color = Accent.accent,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.End).clickable(onClick = onGotIt).padding(8.dp),
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(top = 6.dp)
+                .graphicsLayer { scaleX = 1f + 0.14f * f; scaleY = 1f + 0.14f * f }
+                .clip(RoundedCornerShape(50))
+                .background(Accent.accent.copy(alpha = 0.12f + 0.38f * f))
+                .border(1.dp, Accent.accent.copy(alpha = 0.35f + 0.65f * f), RoundedCornerShape(50))
+                .clickable(onClick = onGotIt)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

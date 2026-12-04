@@ -45,6 +45,7 @@ import app.heartbeat.core.Ritual
 import app.heartbeat.habit.HomeState
 import app.heartbeat.habit.ui.common.BackButton
 import app.heartbeat.habit.ui.orbit.StoryCard
+import app.heartbeat.habit.ui.orbit.StoryNudge
 import app.heartbeat.habit.ui.theme.Accent
 import app.heartbeat.habit.ui.theme.ThemeState
 import java.time.LocalDate
@@ -111,7 +112,7 @@ fun RitualHost(
     val gesture = Modifier.pointerInput(run) {
         awaitEachGesture {
             val down = awaitFirstDown()
-            if (cardOpen.value) return@awaitEachGesture
+            if (cardOpen.value) { StoryNudge.nudge(); return@awaitEachGesture }
             val w = size.width.toFloat(); val h = size.height.toFloat()
             fun frameOf(o: Offset) = toFrame(o.x, o.y, w, h)
             val start = frameOf(down.position)

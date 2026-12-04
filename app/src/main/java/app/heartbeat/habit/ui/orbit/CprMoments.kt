@@ -123,6 +123,7 @@ internal fun CprMomentLayer(
                 .fillMaxSize()
                 .pointerInput(event) {
                     detectTapGestures { o ->
+                        if (showCard) StoryNudge.nudge()
                         if (!showCard && compressions && presses.size < 3 && hypot(o.x - geo.cx, o.y - geo.cy) < geo.radius * .8f) {
                             presses.add(clock)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
