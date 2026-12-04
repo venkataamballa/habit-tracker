@@ -422,6 +422,13 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             Chip("Show seed", selected = DevOverrides.showSeed) { DevOverrides.showSeed = !DevOverrides.showSeed }
         }
 
+        Section("Pulse strength (" + (DevOverrides.pulseStrength * 100).toInt() + "%)")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Quiet" to 0.25f, "Soft" to 0.5f, "Medium" to 0.75f, "Bold" to 1f).forEach { (name, v) ->
+                Chip(name, selected = DevOverrides.pulseStrength == v) { DevOverrides.pulseStrength = v }
+            }
+        }
+
         Section("Rituals")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("Today's", selected = DevOverrides.ritual == null) { DevOverrides.ritual = null }

@@ -447,7 +447,7 @@ internal fun DrawScope.drawOrbit(
         if (run && today != null && tt > Timeline.TODAY_AT) {
             val drawP = Timeline.DRAW_TODAY.transform(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_DRAW_DUR))
             var scaleY = Timeline.land.at(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_LAND_DUR))
-            if (pulse?.landing == PulseLanding.SPRING) scaleY = 1f + (scaleY - 1f) * (1.5f + 0.8f * pulse.bounce)
+            if (pulse?.landing == PulseLanding.SPRING) scaleY = 1f + (scaleY - 1f) * (1f + (0.5f + 0.8f * pulse.bounce) * app.heartbeat.habit.dev.DevOverrides.pulseStrength)
             val local = paths.todayLocal
             val path = if (drawP >= 1f && local != null) local else paths.todayPart(drawP)
             val pivot = Offset(today.landingPivot.x, today.landingPivot.y)
@@ -578,7 +578,20 @@ private fun DrawScope.drawStitches(geo: OrbitGeometry, slot: Int, u: Float, colo
  *
  * @param x the light's place along the history (0..1, already warped); @param raw the unwarped progress.
  */
-private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: Float, raw: Float, u: Float, pens: OrbitPens, tt: Float) {
+/** How strongly the daily pulse styles and landings are drawn: 0.25 (quiet) to 1 (bold). Size and brightness follow it. */
+private fun DrawScope.atPulseStrength(u: Float, draw: DrawScope.(Float) -> Unit) {
+    val k = app.heartbeat.habit.dev.DevOverrides.pulseStrength.coerceIn(0.1f, 1f)
+    if (k >= 0.999f) { draw(u); return }
+    val paint = androidx.compose.ui.graphics.Paint().apply { alpha = 0.4f + 0.6f * k }
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), paint)
+    draw(u * (0.45f + 0.55f * k))
+    drawContext.canvas.restore()
+}
+
+private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: Float, raw: Float, u: Float, pens: OrbitPens, tt: Float) =
+    atPulseStrength(u) { us -> drawPulseHeadAt(paths, pulse, x, raw, us, pens, tt) }
+
+private fun DrawScope.drawPulseHeadAt(paths: OrbitPaths, pulse: PulseParams?, x: Float, raw: Float, u: Float, pens: OrbitPens, tt: Float) {
     val geo = paths.geo
     val c = pulse?.character ?: PulseCharacter.COMET
     val seed = pulse?.seed ?: 0L
@@ -723,7 +736,10 @@ private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: F
 }
 
 /** The landing accent: a springier bounce, a second beat, one tiny ring, a few sparks or a little warmth. */
-private fun DrawScope.drawLandingAccent(pulse: PulseParams, peak: Offset, centre: Offset, tt: Float, u: Float, pens: OrbitPens) {
+private fun DrawScope.drawLandingAccent(pulse: PulseParams, peak: Offset, centre: Offset, tt: Float, u: Float, pens: OrbitPens) =
+    atPulseStrength(u) { us -> drawLandingAccentAt(pulse, peak, centre, tt, us, pens) }
+
+private fun DrawScope.drawLandingAccentAt(pulse: PulseParams, peak: Offset, centre: Offset, tt: Float, u: Float, pens: OrbitPens) {
     val start = Timeline.TODAY_AT + Timeline.TODAY_DRAW_DUR
     if (tt < start) return
     val dt = tt - start

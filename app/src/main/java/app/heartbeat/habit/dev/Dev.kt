@@ -76,6 +76,10 @@ interface DevHost {
 
 /** Test overrides set from the dev panels. Read only while developer mode is on. */
 object DevOverrides {
+    /** How strongly the daily pulse styles are drawn, 0.25 (quiet) to 1 (bold). The user app uses the default. */
+    var pulseStrength by mutableStateOf(DEFAULT_PULSE_STRENGTH)
+    const val DEFAULT_PULSE_STRENGTH = 0.5f
+
     var character by mutableStateOf<PulseCharacter?>(null)
     var landing by mutableStateOf<PulseLanding?>(null)
     var ritual by mutableStateOf<Ritual?>(null)
