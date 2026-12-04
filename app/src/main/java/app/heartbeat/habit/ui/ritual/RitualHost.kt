@@ -89,6 +89,10 @@ fun RitualHost(
     LaunchedEffect(run) { if (autoShow) { kotlinx.coroutines.delay(900); run.down(Offset.Zero) } }
     // The ritual waits while a story card is open, and starts when "Got it" is tapped.
     val cardOpen = rememberUpdatedState(introOpen || showCard)
+    androidx.compose.runtime.DisposableEffect(introOpen || showCard) {
+        DevOverrides.cardOpen = introOpen || showCard
+        onDispose { DevOverrides.cardOpen = false }
+    }
     LaunchedEffect(run) {
         run.onTick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         run.onBeat = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -209,6 +213,9 @@ fun RitualHost(
 }
 
 /** Seconds to hold before letting go (dev guide ladder: 1.0 s, 1.25 s, 1.5 s). */
+/** Breathe: seconds for one breath in, and the same out. */
+internal const val BREATH_SECONDS = 1.4f
+
 internal fun holdSeconds(r: Ritual): Float = when (r) {
     Ritual.PLUCK, Ritual.SHOCK -> 1.0f
     Ritual.DROP -> 1.25f
@@ -478,7 +485,7 @@ internal class RitualRun(val ritual: Ritual, private val todaySlot: Int, private
             }
             Ritual.BREATHE -> {
                 if (auto) {
-                    // Paces three breaths by itself: 1.8 s in, then out.
+                    // Paces three breaths by itself: 1.4 s in, then out.
                     if (inhaling) holding = true
                     if (inhaling && value >= 1f) { holding = false; inhaling = false }
                 }
@@ -486,11 +493,12 @@ internal class RitualRun(val ritual: Ritual, private val todaySlot: Int, private
                     if (holding) {
                         heldFor += dt
                         val was = value
-                        value = (value + dt / 1.8f).coerceAtMost(1f)
+                        value = (value + dt / BREATH_SECONDS).coerceAtMost(1f)
                         if (was < 1f && value >= 1f) onTick()
-                    } else if (value > 0f) value = (value - dt * 1.5f).coerceAtLeast(0f)
+                    }
+                    // Letting go early pauses the breath where it is (decided 2026-12-03); holding again carries on.
                 } else {
-                    value = (value - dt / 2.0f).coerceAtLeast(0f)
+                    value = (value - dt / BREATH_SECONDS).coerceAtLeast(0f)
                     if (value <= 0f) {
                         count++
                         inhaling = true

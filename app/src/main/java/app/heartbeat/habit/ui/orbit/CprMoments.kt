@@ -81,6 +81,10 @@ internal fun CprMomentLayer(
 ) {
     val haptic = LocalHapticFeedback.current
     var showCard by remember(event) { mutableStateOf(firstTime) }
+    androidx.compose.runtime.DisposableEffect(showCard) {
+        DevOverrides.cardOpen = showCard
+        onDispose { DevOverrides.cardOpen = false }
+    }
     val compressions = event.moment == CprMoment.COMPRESSIONS && !reduced
     val slots = remember(event, geo) { geo.days.indices.filter { geo.days[it].date in event.dates } }
     var clock by remember(event) { mutableFloatStateOf(0f) }

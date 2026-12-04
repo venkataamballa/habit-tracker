@@ -421,7 +421,7 @@ internal fun DrawScope.drawOrbit(
 
         // Skipped beats: short ice-blue arcs. Stitch-mended ones keep their stitch marks.
         drawPath(paths.skipped, Accent.skipped, style = pens.skipped)
-        for (s in geo.skipped) if (s.slot in extras.stitchedSlots) drawStitches(geo, s.slot, u, Accent.highlight)
+        for (s in geo.skipped) if (s.slot in extras.stitchedSlots) drawKnot(geo, s.slot, u, heart = (s.slot + 1) !in extras.stitchedSlots)
 
         // Paused days: a quiet grey arc (a pause is not a miss).
         for (pz in geo.paused) drawPath(polylinePath(pz.line.points), Accent.lineStrong, style = pens.pending)
@@ -537,6 +537,29 @@ internal fun DrawScope.drawOrbit(
 }
 
 /** Three small cross stitches over a slot. */
+/**
+ * A Stitch-mended day (decided 2026-12-03): a small gold knot on the missed arc; the last day of the gap,
+ * next to the day you came back, is a tiny heart.
+ */
+private fun DrawScope.drawKnot(geo: OrbitGeometry, slot: Int, u: Float, heart: Boolean) {
+    val c = geo.point((slot + 0.5) * geo.slotAngle, geo.radius)
+    if (!heart) {
+        drawCircle(Accent.gold, radius = 2.3f * u, center = Offset(c.x, c.y), alpha = 0.9f)
+        return
+    }
+    val k = 0.5f * u
+    val x = c.x
+    val y = c.y
+    drawCircle(Accent.gold, radius = 9f * u, center = Offset(x, y), alpha = 0.14f)
+    val p = Path().apply {
+        moveTo(x, y + 6 * k)
+        cubicTo(x - 10 * k, y - 1 * k, x - 5 * k, y - 9 * k, x, y - 3 * k)
+        cubicTo(x + 5 * k, y - 9 * k, x + 10 * k, y - 1 * k, x, y + 6 * k)
+        close()
+    }
+    drawPath(p, Accent.gold)
+}
+
 private fun DrawScope.drawStitches(geo: OrbitGeometry, slot: Int, u: Float, color: Color) {
     for (i in 0 until 3) {
         val f = 0.3 + 0.2 * i

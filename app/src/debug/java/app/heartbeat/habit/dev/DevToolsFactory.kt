@@ -237,7 +237,7 @@ private fun DevOverlay(host: DevHost, tools: RealDevTools) {
 
     Box(Modifier.fillMaxSize()) {
         val caption = DevOverrides.showCaption
-        if (caption != null && panel == Panel.NONE) {
+        if (caption != null && panel == Panel.NONE && !DevOverrides.cardOpen) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = 36.dp, start = 12.dp, end = 12.dp)
                     .clip(RoundedCornerShape(20.dp)).background(DevBg).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -249,7 +249,7 @@ private fun DevOverlay(host: DevHost, tools: RealDevTools) {
             }
         }
         val tourTitle = DevOverrides.tourTitle
-        if (tourTitle != null && panel == Panel.NONE) {
+        if (tourTitle != null && panel == Panel.NONE && !DevOverrides.cardOpen) {
             Column(
                 Modifier.align(Alignment.TopCenter).padding(top = 28.dp, start = 10.dp, end = 10.dp)
                     .clip(RoundedCornerShape(14.dp)).background(DevBg).padding(horizontal = 12.dp, vertical = 8.dp),

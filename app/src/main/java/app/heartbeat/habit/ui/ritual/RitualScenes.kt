@@ -517,9 +517,16 @@ fun Sketch.stitch(d: SceneData, f: RitualFrame) {
         if (pullU > 0f) glow((g0 + g1) / 2, Y - 40, 60f, h1, .35f * bump(t, .62f, .05f))
         stroke(th, if (pullU > .9f) h2 else h1, lerp(2f, 3.2f, pullU))
     }
-    if (pullU >= 1f) listOf(.18f, .82f).forEach { fr ->
-        val x = g0 + (g1 - g0) * fr
-        stroke(Path().apply { moveTo(x - 4, Y + 8); lineTo(x + 4, Y); moveTo(x - 4, Y); lineTo(x + 4, Y + 8) }, h1, 1.4f, .8f)
+    // Mended mark (decided 2026-12-03): a small knot on each mended day; the last one, next to the day you
+    // came back, is a tiny heart and a little brighter.
+    if (pullU >= 1f) {
+        val inK = seg(t, .64f, .72f)
+        for (i in 0 until 5) {
+            val x = g0 + (i + .5f) * W
+            val y = tgt(x)
+            if (i < 4) circle(x, y, 3.4f, gold, .85f * inK)
+            else { glow(x, y, 16f, gold, .3f * inK); heartAt(x, y, .62f, fillCol = gold, op = inK) }
+        }
     }
     // the needle follows the thread
     if (t < .56f) {
@@ -588,6 +595,7 @@ fun Sketch.breathe(d: SceneData, f: RitualFrame) {
         f.holding && f.inhaling && s >= 1f -> "…and let go"
         f.holding && f.inhaling -> "Breathe in…"
         !f.inhaling -> "…and breathe out"
+        s > .02f -> "Hold to carry on"
         else -> "Hold to breathe in"
     }
     text(195f, 660f, 20f, msg, if (after) h1 else tx, 600, Anchor.MIDDLE)

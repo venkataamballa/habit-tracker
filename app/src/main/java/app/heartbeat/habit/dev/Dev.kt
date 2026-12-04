@@ -102,6 +102,9 @@ object DevOverrides {
     var tourHint by mutableStateOf("")
     var tourNeedsGo by mutableStateOf(false)
 
+    /** A first-time story card is open; the dev bars step aside so "Got it" can be tapped. */
+    var cardOpen by mutableStateOf(false)
+
     fun clear() {
         showCaption = null
         tourTitle = null
