@@ -349,7 +349,7 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
         PulseCharacter.entries.forEach { c ->
             steps += Step("Daily pulse · ${c.title}") {
                 DevOverrides.character = c
-                logAfter("B".repeat(10), wait = 4_500)
+                logAfter("B".repeat(10), wait = 5_200)
             }
         }
         steps += Step("Lub-dub · 7 in a row") { DevOverrides.character = null; logAfter("B".repeat(6), wait = 6_000) }

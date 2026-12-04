@@ -447,7 +447,7 @@ internal fun DrawScope.drawOrbit(
         if (run && today != null && tt > Timeline.TODAY_AT) {
             val drawP = Timeline.DRAW_TODAY.transform(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_DRAW_DUR))
             var scaleY = Timeline.land.at(Timeline.progress(tt, Timeline.TODAY_AT, Timeline.TODAY_LAND_DUR))
-            if (pulse?.landing == PulseLanding.SPRING) scaleY = 1f + (scaleY - 1f) * (1f + 0.5f * pulse.bounce)
+            if (pulse?.landing == PulseLanding.SPRING) scaleY = 1f + (scaleY - 1f) * (1.5f + 0.8f * pulse.bounce)
             val local = paths.todayLocal
             val path = if (drawP >= 1f && local != null) local else paths.todayPart(drawP)
             val pivot = Offset(today.landingPivot.x, today.landingPivot.y)
@@ -461,7 +461,7 @@ internal fun DrawScope.drawOrbit(
 
         // The charge running clockwise round the ring, in today's character.
         if (run && !geo.history.isEmpty && Timeline.active(tt, Timeline.LAP_AT, Timeline.LAP_DUR)) {
-            drawPulseHead(paths, pulse, lap, u, pens, tt)
+            drawPulseHead(paths, pulse, lap, lapRaw, u, pens, tt)
         }
 
         if (run && Timeline.active(tt, Timeline.FLASH_AT, Timeline.FLASH_DUR)) {
@@ -569,68 +569,154 @@ private fun DrawScope.drawStitches(geo: OrbitGeometry, slot: Int, u: Float, colo
     }
 }
 
-/** The head of the running light, drawn by today's character. Clockwise from 6 o'clock always. */
-private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: Float, u: Float, pens: OrbitPens, tt: Float) {
+/**
+ * The running light, drawn by today's character. Clockwise from 6 o'clock always. Each character is a
+ * clearly different run (decided 2026-12-03: the styles must be visible at a glance):
+ * Comet a long bright tail; Heartbeat hops a ball leaping in 8 jumps with a ping at each landing; Monitor
+ * sweep a radar line from the centre with an afterglow; ECG wave a tall travelling spike with echoes; Fuse
+ * a burning head throwing sparks and embers; Bloodstream a long stream of pulsing cells.
+ *
+ * @param x the light's place along the history (0..1, already warped); @param raw the unwarped progress.
+ */
+private fun DrawScope.drawPulseHead(paths: OrbitPaths, pulse: PulseParams?, x: Float, raw: Float, u: Float, pens: OrbitPens, tt: Float) {
     val geo = paths.geo
     val c = pulse?.character ?: PulseCharacter.COMET
-    val shiver = (pulse?.shiver ?: 0f) * 1.2f * u * kotlin.math.sin(tt * 90f)
-    val headPt = geo.history.pointAt(x)
-    val dx = headPt.x - geo.cx
-    val dy = headPt.y - geo.cy
-    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-    val nx = dx / len
-    val ny = dy / len
-    val head = Offset(headPt.x + nx * shiver, headPt.y + ny * shiver)
-    val trail = 0.03f + 0.07f * (pulse?.trail ?: 0.4f)
+    val seed = pulse?.seed ?: 0L
+    val len = 0.8f + 0.4f * (pulse?.trail ?: 0.5f)
+    val centre = Offset(geo.cx, geo.cy)
+
+    /** Unit vector from the centre through the history point at [f]. */
+    fun normal(f: Float): Offset {
+        val p = geo.history.pointAt(f.coerceIn(0f, 1f))
+        val dx = p.x - geo.cx
+        val dy = p.y - geo.cy
+        val l = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+        return Offset(dx / l, dy / l)
+    }
+    /** The point on the plain ring circle at [f], pushed [out] reference units outward. */
+    fun onRing(f: Float, out: Float = 0f): Offset {
+        val n = normal(f)
+        return Offset(geo.cx + n.x * (geo.radius + out * u), geo.cy + n.y * (geo.radius + out * u))
+    }
+    val n = normal(x)
+    val head = onRing(x)
+
     when (c) {
         PulseCharacter.COMET -> {
-            glowPath(paths.historySegment(x - trail, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.55f)
-            glowPath(paths.historySegment(x, x + 0.02f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
+            glowPath(paths.historySegment(x - 0.30f * len, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.3f)
+            glowPath(paths.historySegment(x - 0.16f * len, x), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.6f)
+            glowPath(paths.historySegment(x - 0.05f, x + 0.01f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 2f)
+            drawCircle(Accent.highlight, radius = 16f * u, center = head, alpha = 0.22f)
+            drawCircle(Accent.highlight3, radius = 5f * u, center = head)
         }
         PulseCharacter.HOPS -> {
-            glowPath(paths.historySegment(x, x + 0.015f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 1.8f)
-            drawCircle(Accent.highlight2, radius = 3.2f * u, center = head, alpha = 0.9f)
+            val hops = 8
+            val seg = kotlin.math.floor(raw * hops)
+            val f = raw * hops - seg
+            // A ping where each hop has landed.
+            for (k in 1..hops) {
+                val age = raw * hops - (k - 1 + 0.55f)
+                if (age < 0f || age > 1.3f) continue
+                val a = age / 1.3f
+                val at = onRing(k.toFloat() / hops)
+                drawCircle(Accent.highlight2, radius = (5f + 20f * a) * u, center = at, alpha = 0.8f * (1f - a), style = pens.give2)
+                drawCircle(Accent.highlight3, radius = 3f * u, center = at, alpha = 1f - a)
+            }
+            // The ball leaps outward between landings.
+            val e = (f / 0.55f).coerceIn(0f, 1f)
+            val lift = 20f * kotlin.math.sin(e * Math.PI).toFloat()
+            val ball = onRing(x, lift)
+            for (k in 1..3) {
+                val eb = (e - k * 0.09f).coerceAtLeast(0f)
+                val xb = (seg + Timeline.EASE_OUT.transform(eb)) / hops
+                if (e < 1f) drawCircle(Accent.highlight2, radius = (4.2f - k) * u, center = onRing(xb, 20f * kotlin.math.sin(eb * Math.PI).toFloat()), alpha = 0.5f - k * 0.12f)
+            }
+            drawCircle(Accent.highlight, radius = 13f * u, center = ball, alpha = 0.25f)
+            drawCircle(Accent.highlight3, radius = 5.5f * u, center = ball)
         }
         PulseCharacter.MONITOR -> {
-            glowPath(paths.historySegment(x - trail * 1.5f, x), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.8f)
-            drawLine(Accent.highlight3, Offset(head.x - nx * 8f * u, head.y - ny * 8f * u), Offset(head.x + nx * 22f * u, head.y + ny * 22f * u), strokeWidth = 1.6f * u, cap = StrokeCap.Round, alpha = 0.85f)
+            // A radar sweep: a line from the centre past the ring, with a fading afterglow behind it.
+            for (k in 14 downTo 1) {
+                val fk = x - k * 0.011f * len
+                if (fk <= 0f) continue
+                val nk = normal(fk)
+                val a = 0.5f * (1f - k / 15f) * (1f - k / 15f)
+                drawLine(
+                    Accent.highlight,
+                    Offset(geo.cx + nk.x * geo.radius * 0.3f, geo.cy + nk.y * geo.radius * 0.3f),
+                    Offset(geo.cx + nk.x * (geo.radius + 16f * u), geo.cy + nk.y * (geo.radius + 16f * u)),
+                    strokeWidth = 3f * u, cap = StrokeCap.Round, alpha = a,
+                )
+            }
+            drawLine(
+                Accent.highlight3,
+                Offset(geo.cx + n.x * geo.radius * 0.22f, geo.cy + n.y * geo.radius * 0.22f),
+                Offset(geo.cx + n.x * (geo.radius + 24f * u), geo.cy + n.y * (geo.radius + 24f * u)),
+                strokeWidth = 2.2f * u, cap = StrokeCap.Round,
+            )
+            glowPath(paths.historySegment(x - 0.12f * len, x), Accent.highlight2, Accent.highlight, pens.glow30, alpha = 0.85f)
+            drawCircle(Accent.highlight3, radius = 4.5f * u, center = head)
+            drawCircle(Accent.highlight, radius = 12f * u, center = head, alpha = 0.3f)
         }
         PulseCharacter.ECG_WAVE -> {
-            // A small travelling spike rides the ring.
-            val tx = -ny
-            val ty = nx
-            val w = 5f * u
-            val h = 16f * u
-            val path = Path().apply {
-                moveTo(head.x - tx * w * 1.6f, head.y - ty * w * 1.6f)
-                lineTo(head.x - tx * w * 0.4f - nx * h * 0.2f, head.y - ty * w * 0.4f - ny * h * 0.2f)
-                lineTo(head.x + nx * h, head.y + ny * h)
-                lineTo(head.x + tx * w * 0.5f - nx * h * 0.3f, head.y + ty * w * 0.5f - ny * h * 0.3f)
-                lineTo(head.x + tx * w * 1.6f, head.y + ty * w * 1.6f)
+            // A tall spike travels the ring with two fading echoes behind it.
+            fun spike(f: Float, h: Float, alpha: Float) {
+                if (f <= 0f) return
+                val nn = normal(f)
+                val at = onRing(f)
+                val tx = -nn.y
+                val ty = nn.x
+                val w = 7f * u
+                fun p(along: Float, out: Float) = Offset(at.x + tx * w * along + nn.x * h * out, at.y + ty * w * along + nn.y * h * out)
+                val pts = listOf(p(-2.6f, 0f), p(-1.3f, 0f), p(-0.9f, -0.14f), p(-0.2f, 1f), p(0.4f, -0.3f), p(0.9f, 0f), p(1.5f, 0.2f), p(2.1f, 0f), p(2.6f, 0f))
+                val path = Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (q in 1 until pts.size) lineTo(pts[q].x, pts[q].y)
+                }
+                glowPath(path, Accent.highlight3, Accent.highlight, pens.glow30, alpha = alpha, glowStrength = 1.8f)
             }
-            glowPath(path, Accent.highlight3, Accent.highlight, pens.glow24, glowStrength = 1.6f)
-            glowPath(paths.historySegment(x - trail * 0.6f, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.4f)
+            glowPath(paths.historySegment(x - 0.2f * len, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.45f)
+            spike(x - 0.14f, 14f * u, 0.3f)
+            spike(x - 0.07f, 24f * u, 0.55f)
+            spike(x, 40f * u, 1f)
         }
         PulseCharacter.FUSE -> {
-            glowPath(paths.historySegment(x - 0.01f, x + 0.01f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 2f)
-            val count = 3 + ((pulse?.sparks ?: 0.5f) * 3f).toInt()
-            val frame = (tt * 24f).toInt()
-            val seed = (pulse?.seed ?: 0L) + frame
+            // A burning head: sparks fly off it and embers drift away behind.
+            for (k in 1..12) {
+                val fk = x - k * 0.016f * len
+                if (fk <= 0f) break
+                val side = if (app.heartbeat.core.Seed.unit(seed, k + 200) > 0.5) 1f else -1f
+                val drift = (3f + k * 2.4f) * side
+                val at = onRing(fk, drift)
+                drawCircle(Accent.highlight2, radius = (2.2f - k * 0.1f) * u, center = at, alpha = 0.85f * (1f - k / 13f))
+            }
+            glowPath(paths.historySegment(x - 0.02f, x + 0.01f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 2.2f)
+            val flicker = 0.7f + 0.3f * kotlin.math.sin(tt * 60f)
+            drawCircle(Accent.highlight, radius = 18f * u * flicker, center = head, alpha = 0.28f)
+            drawCircle(Accent.highlight3, radius = 4.5f * u, center = head)
+            val count = 9 + ((pulse?.sparks ?: 0.5f) * 6f).toInt()
+            val frame = (tt * 20f).toInt()
             for (i in 0 until count) {
-                val ang = app.heartbeat.core.Seed.unit(seed, i) * 2.0 * Math.PI
-                val l = (5f + 7f * app.heartbeat.core.Seed.unit(seed, i + 50).toFloat()) * u
+                val ang = app.heartbeat.core.Seed.unit(seed + frame, i) * 2.0 * Math.PI
+                val l = (9f + 20f * app.heartbeat.core.Seed.unit(seed + frame, i + 50).toFloat()) * u
                 val ex = head.x + (kotlin.math.cos(ang) * l).toFloat()
                 val ey = head.y + (kotlin.math.sin(ang) * l).toFloat()
-                drawLine(Accent.highlight2, head, Offset(ex, ey), strokeWidth = 1.2f * u, cap = StrokeCap.Round, alpha = 0.8f)
+                drawLine(Accent.highlight2, head, Offset(ex, ey), strokeWidth = 1.5f * u, cap = StrokeCap.Round, alpha = 0.85f)
+                drawCircle(Accent.highlight3, radius = 1.3f * u, center = Offset(ex, ey))
             }
         }
         PulseCharacter.BLOODSTREAM -> {
-            for (k in 0 until 5) {
-                val px = x - k * 0.025f
-                if (px <= 0f) break
-                val pt = geo.history.pointAt(px)
-                val beat = 0.5f + 0.5f * kotlin.math.sin((tt * 7f - k) * 2f)
-                drawCircle(Accent.highlight2, radius = (1.8f + 1.4f * beat) * u, center = Offset(pt.x, pt.y), alpha = 0.95f - k * 0.15f)
+            // A long stream of cells that pulse as they flow.
+            glowPath(paths.historySegment(x - 0.34f * len, x), Accent.highlight, Accent.highlight, pens.glow30, alpha = 0.3f)
+            for (k in 0 until 16) {
+                val fk = x - k * 0.021f * len
+                if (fk <= 0f) break
+                val beat = 0.5f + 0.5f * kotlin.math.sin(tt * 14f - k * 0.9f)
+                val side = (if (k % 2 == 0) 1f else -1f) * 4.5f * kotlin.math.sin(tt * 5f + k)
+                val at = onRing(fk, side)
+                val r = (2.6f + 2.2f * beat) * u * (1f - k / 40f)
+                drawCircle(Accent.highlight, radius = r * 2.2f, center = at, alpha = 0.14f * (1f - k / 16f))
+                drawCircle(if (k == 0) Accent.highlight3 else Accent.highlight2, radius = r, center = at, alpha = 1f - k / 17f)
             }
         }
     }
@@ -650,35 +736,40 @@ private fun DrawScope.drawLandingAccent(pulse: PulseParams, peak: Offset, centre
         PulseLanding.SPRING -> Unit // applied to today's beat stretch
         PulseLanding.DOUBLE_BEAT -> {
             for (k in 0 until 2) {
-                val p = ((dt - 0.28f * k) / 0.45f)
-                if (p in 0f..1f) drawCircle(Accent.highlight2, radius = (4f + 10f * p) * u, center = peak, alpha = 0.7f * (1f - p), style = pens.peak)
+                val p = ((dt - 0.3f * k) / 0.6f)
+                if (p in 0f..1f) {
+                    drawCircle(Accent.highlight2, radius = (5f + 24f * p) * u, center = peak, alpha = 0.9f * (1f - p), style = pens.give1)
+                    drawCircle(Accent.highlight, radius = (5f + 24f * p) * u, center = peak, alpha = 0.12f * (1f - p))
+                }
             }
         }
         PulseLanding.RINGS -> {
-            val p = dt / 0.6f
-            if (p in 0f..1f) drawCircle(Accent.highlight, radius = (4f + 14f * p) * u, center = peak, alpha = 0.8f * (1f - p), style = pens.give2)
+            for (k in 0 until 3) {
+                val p = (dt - 0.14f * k) / 0.8f
+                if (p in 0f..1f) drawCircle(Accent.highlight, radius = (4f + (22f + 8f * k) * p) * u, center = peak, alpha = 0.85f * (1f - p), style = pens.give2)
+            }
         }
         PulseLanding.BURST -> {
-            val p = dt / 0.5f
+            val p = dt / 0.7f
             if (p in 0f..1f) {
-                val n = 3 + (pulse.sparks * 2f).toInt()
+                val n = 7 + (pulse.sparks * 4f).toInt()
                 for (i in 0 until n) {
-                    val ang = kotlin.math.atan2(ny, nx) + (i - (n - 1) / 2f) * 0.5f
-                    val r0 = (6f + 6f * p) * u
-                    val r1 = (10f + 8f * p) * u
+                    val ang = kotlin.math.atan2(ny, nx) + (i - (n - 1) / 2f) * (2.6f / n)
+                    val r0 = (7f + 10f * p) * u
+                    val r1 = (14f + 24f * p) * u
                     val cx = kotlin.math.cos(ang)
                     val sy = kotlin.math.sin(ang)
-                    drawLine(Accent.highlight2, Offset(peak.x + cx * r0, peak.y + sy * r0), Offset(peak.x + cx * r1, peak.y + sy * r1), strokeWidth = 1.4f * u, cap = StrokeCap.Round, alpha = 1f - p)
+                    drawLine(Accent.highlight2, Offset(peak.x + cx * r0, peak.y + sy * r0), Offset(peak.x + cx * r1, peak.y + sy * r1), strokeWidth = 1.8f * u, cap = StrokeCap.Round, alpha = 1f - p)
                 }
             }
         }
         PulseLanding.BLOOM -> {
-            val p = dt / 0.8f
+            val p = dt / 1.1f
             if (p in 0f..1f) {
-                val radius = 26f * u
+                val radius = (30f + 34f * p) * u
                 drawCircle(
                     brush = Brush.radialGradient(
-                        0f to Accent.highlight.copy(alpha = 0.35f * (1f - p)),
+                        0f to Accent.highlight.copy(alpha = 0.6f * (1f - p)),
                         1f to Accent.highlight.copy(alpha = 0f),
                         center = peak,
                         radius = radius,
