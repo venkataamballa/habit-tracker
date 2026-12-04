@@ -92,6 +92,9 @@ class FlowTest {
         shot("flow-01-first-run")
         // Sets the text through the semantics action directly: performTextInput/Replacement first need the field
         // to take input focus, which intermittently fails under Robolectric ("Failed to perform text input").
+        // The first-run screen appears only after the stored state has loaded; acting before that fails with
+        // "Failed to perform ... action" because the field is not on screen yet.
+        waitFor("habit name field") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasSetTextAction())[0].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Read 10 pages")) }
         pump()
         tapText("Start")
