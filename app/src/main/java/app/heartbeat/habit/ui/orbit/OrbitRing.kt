@@ -372,19 +372,10 @@ internal fun DrawScope.drawOrbit(
 
         // Days still to come: a faint flat track with a dot per day, so the ring is there from day 1.
         if (!geo.upcoming.isEmpty) {
-            drawPath(paths.upcoming, Accent.line, style = pens.track)
+            // Dots only (decided 2026-12-04): no track line under the days still to come.
             for (d in geo.upcomingDots) {
-                drawCircle(Accent.lineStrong, radius = 1.6f * u, center = Offset(d.x, d.y), alpha = 0.8f)
+                drawCircle(Accent.lineStrong, radius = 2f * u, center = Offset(d.x, d.y), alpha = 0.9f)
             }
-        }
-
-        // Resting pulse: a soft light travels back along the upcoming days to today's slot.
-        if (idle && !reduced && geo.resting != null && !geo.upcoming.isEmpty) {
-            val p = Timeline.loop(clock, Timeline.RESTING_LOOP)
-            val a = Timeline.RESTING_ALPHA * Timeline.restingAlpha.at(p)
-            val head = 1f - p
-            val window = (18f * u / geo.upcoming.length).coerceAtMost(0.5f)
-            glowPath(paths.upcomingSegment(head, head + window), Accent.accent, Accent.accent, pens.glow20, alpha = a)
         }
 
         // History: dim (50%) until the charge relights it in the accent colour.
@@ -502,16 +493,10 @@ internal fun DrawScope.drawOrbit(
     // ---- idle: blinking dot in today's gap ----
     if (idle && today != null) {
         val dot = Offset(today.pendingDot.x, today.pendingDot.y)
-        drawCircle(Accent.accent, radius = 11f * u, center = dot, alpha = 0.08f)
-        if (!reduced && geo.resting != null) {
-            val c = Timeline.restingPing(clock)
-            if (c != null) {
-                val p = c / Timeline.RESTING_PING
-                drawCircle(Accent.accent, radius = Timeline.pingRadius.at(p) * u, center = dot, alpha = Timeline.pingAlpha.at(p), style = pens.give2)
-            }
-        }
-        val a = if (reduced) 1f else Timeline.blink.at(Timeline.loop(clock, Timeline.BLINK_LOOP))
-        drawCircle(Accent.text, radius = 4f * u, center = dot, alpha = a)
+        // No light travels round the ring while it waits (decided 2026-12-04): today's slot breathes lub-dub.
+        val b = if (reduced) 0f else ((Timeline.heartBeat.at(Timeline.loop(clock, Timeline.LUB_LOOP)) - 1f) / 0.12f).coerceIn(0f, 1f)
+        drawCircle(Accent.accent, radius = (11f + 7f * b) * u, center = dot, alpha = 0.08f + 0.2f * b)
+        drawCircle(Accent.text, radius = (4f + 1.2f * b) * u, center = dot, alpha = 0.75f + 0.25f * b)
     }
 
     // ---- settled: a small lub-dub beacon on today's peak for 50 s, then it fades ----
@@ -672,51 +657,44 @@ private fun DrawScope.drawPulseHeadAt(paths: OrbitPaths, pulse: PulseParams?, x:
             drawCircle(Accent.highlight, radius = 12f * u, center = head, alpha = 0.3f)
         }
         PulseCharacter.ECG_WAVE -> {
-            // A tall spike travels the ring with two fading echoes behind it.
-            fun spike(f: Float, h: Float, alpha: Float) {
-                if (f <= 0f) return
-                val nn = normal(f)
-                val at = onRing(f)
-                val tx = -nn.y
-                val ty = nn.x
-                val w = 7f * u
-                fun p(along: Float, out: Float) = Offset(at.x + tx * w * along + nn.x * h * out, at.y + ty * w * along + nn.y * h * out)
-                val pts = listOf(p(-2.6f, 0f), p(-1.3f, 0f), p(-0.9f, -0.14f), p(-0.2f, 1f), p(0.4f, -0.3f), p(0.9f, 0f), p(1.5f, 0.2f), p(2.1f, 0f), p(2.6f, 0f))
-                val path = Path().apply {
-                    moveTo(pts[0].x, pts[0].y)
-                    for (q in 1 until pts.size) lineTo(pts[q].x, pts[q].y)
-                }
-                glowPath(path, Accent.highlight3, Accent.highlight, pens.glow30, alpha = alpha, glowStrength = 1.8f)
+            // The wave ripples through the days already done: each past beat stands taller and brighter as it passes.
+            for (b in geo.beats) {
+                val width = (b.endFraction - b.startFraction).coerceAtLeast(1e-4f)
+                val d = ((b.startFraction + b.endFraction) / 2f - x) / width
+                val g = kotlin.math.exp(-d * d / 2.2f)
+                if (g < 0.05f) continue
+                val dx = b.peak.x - geo.cx
+                val dy = b.peak.y - geo.cy
+                val l = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val peak = Offset(b.peak.x, b.peak.y)
+                val tip = Offset(b.peak.x + dx / l * 15f * u * g, b.peak.y + dy / l * 15f * u * g)
+                glowPath(polylinePath(b.line.points), Accent.highlight2, Accent.highlight, pens.glow24, alpha = g)
+                drawLine(Accent.highlight, peak, tip, strokeWidth = 5f * u, cap = StrokeCap.Round, alpha = 0.22f * g)
+                drawLine(Accent.highlight3, peak, tip, strokeWidth = 2f * u, cap = StrokeCap.Round, alpha = g)
             }
-            glowPath(paths.historySegment(x - 0.2f * len, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.45f)
-            spike(x - 0.14f, 14f * u, 0.3f)
-            spike(x - 0.07f, 24f * u, 0.55f)
-            spike(x, 40f * u, 1f)
+            drawCircle(Accent.highlight, radius = 9f * u, center = head, alpha = 0.22f)
+            drawCircle(Accent.highlight3, radius = 2.6f * u, center = head)
         }
         PulseCharacter.FUSE -> {
-            // A burning head: sparks fly off it and embers drift away behind.
-            for (k in 1..12) {
-                val fk = x - k * 0.016f * len
-                if (fk <= 0f) break
-                val side = if (app.heartbeat.core.Seed.unit(seed, k + 200) > 0.5) 1f else -1f
-                val drift = (3f + k * 2.4f) * side
-                val at = onRing(fk, drift)
-                drawCircle(Accent.highlight2, radius = (2.2f - k * 0.1f) * u, center = at, alpha = 0.85f * (1f - k / 13f))
+            // A lit fuse: a small steady ember, a trail that cools behind it, and a few sparks that fall away.
+            glowPath(paths.historySegment(x - 0.16f * len, x), Accent.accent, Accent.accent, pens.glow24, alpha = 0.55f)
+            glowPath(paths.historySegment(x - 0.08f * len, x), Accent.highlight, Accent.highlight, pens.glow24, alpha = 0.8f)
+            glowPath(paths.historySegment(x - 0.03f * len, x), Accent.highlight3, Accent.highlight, pens.glow30, glowStrength = 1.6f)
+            // Each spark is born as the ember passes, then drifts out and falls for a moment (no per-frame randomness).
+            for (j in 1..13) {
+                val born = j / 14f
+                val age = (raw - born) / 0.13f
+                if (age < 0f || age > 1f) continue
+                val bx = pulseWarp(pulse, born)
+                val nb = normal(bx)
+                val from = onRing(bx)
+                val push = (7f + 11f * app.heartbeat.core.Seed.unit(seed, j + 300).toFloat()) * u * age
+                val side = (app.heartbeat.core.Seed.unit(seed, j + 340).toFloat() - 0.5f) * 10f * u * age
+                val at = Offset(from.x + nb.x * push - nb.y * side, from.y + nb.y * push + nb.x * side + 14f * u * age * age)
+                drawCircle(Accent.highlight2, radius = 1.7f * u * (1f - 0.5f * age), center = at, alpha = 0.9f * (1f - age))
             }
-            glowPath(paths.historySegment(x - 0.02f, x + 0.01f), Accent.highlight3, Accent.highlight, pens.glow34, glowStrength = 2.2f)
-            val flicker = 0.7f + 0.3f * kotlin.math.sin(tt * 60f)
-            drawCircle(Accent.highlight, radius = 18f * u * flicker, center = head, alpha = 0.28f)
-            drawCircle(Accent.highlight3, radius = 4.5f * u, center = head)
-            val count = 9 + ((pulse?.sparks ?: 0.5f) * 6f).toInt()
-            val frame = (tt * 20f).toInt()
-            for (i in 0 until count) {
-                val ang = app.heartbeat.core.Seed.unit(seed + frame, i) * 2.0 * Math.PI
-                val l = (9f + 20f * app.heartbeat.core.Seed.unit(seed + frame, i + 50).toFloat()) * u
-                val ex = head.x + (kotlin.math.cos(ang) * l).toFloat()
-                val ey = head.y + (kotlin.math.sin(ang) * l).toFloat()
-                drawLine(Accent.highlight2, head, Offset(ex, ey), strokeWidth = 1.5f * u, cap = StrokeCap.Round, alpha = 0.85f)
-                drawCircle(Accent.highlight3, radius = 1.3f * u, center = Offset(ex, ey))
-            }
+            drawCircle(Accent.highlight, radius = 11f * u, center = head, alpha = 0.22f)
+            drawCircle(Accent.highlight3, radius = 3f * u, center = head)
         }
         PulseCharacter.BLOODSTREAM -> {
             // A long stream of cells that pulse as they flow.

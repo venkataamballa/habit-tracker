@@ -48,6 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -293,9 +297,33 @@ fun OrbitScreen(
     }
     val bright = (if (phase == CheckInPhase.IDLE) state.currentStreak else streakNow) >= 30
 
+    // Coming back from a revival: the ring is already where the revival left it, so home fades up around it
+    // (with one soft beat when the revival had no ring to glide).
+    val arrival = remember { HomeRingSpot.take() }
+    val arrive = remember { Animatable(if (arrival == HomeRingSpot.Arrival.NONE) 1f else 0f) }
+    LaunchedEffect(Unit) { if (arrive.value < 1f) arrive.animateTo(1f, tween(if (arrival == HomeRingSpot.Arrival.BEAT) 620 else 340)) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { rootOrigin = it.positionInRoot() }
+            .graphicsLayer {
+                val a = arrive.value
+                if (a < 1f) {
+                    when (arrival) {
+                        HomeRingSpot.Arrival.GLIDE -> alpha = 0.35f + 0.65f * a
+                        HomeRingSpot.Arrival.BEAT -> {
+                            alpha = (a / 0.45f).coerceAtMost(1f)
+                            // lub at .35, dub at .62
+                            fun bump(c: Float, w: Float) = kotlin.math.exp(-((a - c) / w) * ((a - c) / w))
+                            val k = 1f + 0.035f * bump(0.35f, 0.09f) + 0.022f * bump(0.62f, 0.09f)
+                            scaleX = k; scaleY = k
+                        }
+                        else -> alpha = a
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 val threshold = 64.dp.toPx()
                 var total = 0f
@@ -340,6 +368,10 @@ fun OrbitScreen(
                 beatScale = state.beatScale,
                 slots = state.slots.coerceAtLeast(1),
             )
+        }
+        SideEffect {
+            HomeRingSpot.center = rootOrigin + Offset(geo.cx, geo.cy)
+            HomeRingSpot.radius = geo.radius
         }
         val paths = remember(geo) { OrbitPaths(geo) }
         val pens = remember(u) { OrbitPens(u) }

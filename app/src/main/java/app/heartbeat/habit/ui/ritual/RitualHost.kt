@@ -2,6 +2,15 @@ package app.heartbeat.habit.ui.ritual
 
 import app.heartbeat.habit.dev.DevOverrides
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import app.heartbeat.habit.ui.orbit.HomeRingSpot
+import app.heartbeat.habit.ui.orbit.animationsOff
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -85,6 +94,27 @@ fun RitualHost(
     val measurer = rememberTextMeasurer(cacheSize = 96)
     val landed by remember(run) { derivedStateOf { run.committed } }
 
+    // The ending hands over to home: a revival with a ring glides it onto the home ring; the others fade
+    // out and home arrives on a beat; reduced motion cross-fades.
+    val context = LocalContext.current
+    val reduced = remember(context) { animationsOff(context) } || DevOverrides.reducedMotion
+    var leaving by remember(ritual) { mutableStateOf(false) }
+    val leave = remember(ritual) { Animatable(0f) }
+    val glides = !reduced && (ritual == Ritual.LISTEN || ritual == Ritual.EMBER) && HomeRingSpot.radius > 0f
+    var canvasOrigin by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(leaving) {
+        if (!leaving) return@LaunchedEffect
+        leave.animateTo(1f, tween(if (glides) 420 else 260))
+        HomeRingSpot.arriveWith(
+            when {
+                reduced -> HomeRingSpot.Arrival.FADE
+                glides -> HomeRingSpot.Arrival.GLIDE
+                else -> HomeRingSpot.Arrival.BEAT
+            },
+        )
+        close()
+    }
+
     LaunchedEffect(ritual) { if (!replay) onRemember(ritual) }
     // Auto show: the ritual plays itself, like "tap instead of hold".
     LaunchedEffect(run) { if (autoShow) { kotlinx.coroutines.delay(900); run.down(Offset.Zero) } }
@@ -98,7 +128,7 @@ fun RitualHost(
         run.onTick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         run.onBeat = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
         run.onCommit = { if (!replay) complete(ritual) }
-        run.onEnd = { close() }
+        run.onEnd = { leaving = true }
         var last = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
@@ -139,6 +169,27 @@ fun RitualHost(
             Canvas(
                 Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { canvasOrigin = it.positionInRoot() }
+                    .graphicsLayer {
+                        val t = leave.value
+                        if (t <= 0f) return@graphicsLayer
+                        if (glides) {
+                            // The sketch ring (frame 195, 419, r 130) in canvas px.
+                            val k = minOf(size.width / FRAME_W, size.height / (FRAME_H - 60f))
+                            val cx = 195f * k + (size.width - FRAME_W * k) / 2f
+                            val cy = (419f - 60f) * k
+                            val e = t * t * (3f - 2f * t)
+                            val target = HomeRingSpot.center - canvasOrigin
+                            transformOrigin = TransformOrigin(cx / size.width, cy / size.height)
+                            val sc = 1f + (HomeRingSpot.radius / (130f * k) - 1f) * e
+                            scaleX = sc; scaleY = sc
+                            translationX = (target.x - cx) * e
+                            translationY = (target.y - cy) * e
+                            alpha = 1f - 0.65f * ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        } else {
+                            alpha = 1f - t
+                        }
+                    }
                     .then(gesture)
                     .semantics { contentDescription = "${ritual.title}. ${instruction(ritual, tapMode)}" },
             ) {
@@ -146,7 +197,7 @@ fun RitualHost(
                 val f = run.frame()
                 frame(ThemeState.palette, measurer) { ritualScene(ritual, data, f) }
             }
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(4.dp).graphicsLayer { alpha = 1f - leave.value }, verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClose)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -167,9 +218,9 @@ fun RitualHost(
             }
             if (introOpen) {
                 StoryCard(
-                    title = "Comeback rituals",
+                    title = "Revivals",
                     text = "Everyone misses days. Coming back is the habit. After 2 or more quiet days, the check-in " +
-                        "becomes a small ritual to welcome you back: a bigger gap, a slightly bigger moment. You can always just log today.",
+                        "becomes a small revival to welcome you back: a bigger gap, a slightly bigger moment. You can always just log today.",
                     onGotIt = {
                         introOpen = false
                         onSeen("intro")
@@ -256,7 +307,7 @@ internal fun instruction(r: Ritual, tap: Boolean): String {
         Ritual.PLUCK -> "Hold to pull the string, then let go"
         Ritual.LISTEN -> "Drag round the ring to find the pulse, then tap"
         Ritual.SHOCK -> "Hold to charge, let go to shock"
-        Ritual.DROP -> "Hold to fill a drop, then let go"
+        Ritual.DROP -> "Hold for a steady drip, then let go"
         Ritual.STITCH -> "Draw the needle across the gap"
         Ritual.BREATHE -> "Hold to breathe in, let go to breathe out, three times"
         Ritual.LANTERN -> "Hold to light the lantern, then let it go"

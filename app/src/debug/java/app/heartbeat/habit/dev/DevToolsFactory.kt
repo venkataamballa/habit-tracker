@@ -337,13 +337,13 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
         Text("Test data only. Your real beats are untouched.", color = DevDim, fontSize = 12.sp)
 
         Section("Step by step")
-        Text("Sets up each interaction (first beat, pulses, Lub-dub, Full circle, Habit check, CPR moments, all nine rituals, Full heart) and waits for you to do it. Use ‹ and › to move, ↺ to set it up again.", color = DevDim, fontSize = 12.sp)
+        Text("Sets up each interaction (first beat, pulses, Lub-dub, Full circle, Habit check, CPR moments, all nine revivals, Full heart) and waits for you to do it. Use ‹ and › to move, ↺ to set it up again.", color = DevDim, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("▶ Try each interaction") { host.startTour(); onClose() }
         }
 
         Section("Auto show")
-        Text("Plays every interaction one after the other: daily pulses, Lub-dub, Full circle, CPR moments, all nine rituals, Full heart. About 3 minutes.", color = DevDim, fontSize = 12.sp)
+        Text("Plays every interaction one after the other: daily pulses, Lub-dub, Full circle, CPR moments, all nine revivals, Full heart. About 3 minutes.", color = DevDim, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("▶ Play all interactions") { host.startShow(); onClose() }
         }
@@ -429,7 +429,7 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             }
         }
 
-        Section("Rituals")
+        Section("Revivals")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("Today's", selected = DevOverrides.ritual == null) { DevOverrides.ritual = null }
             Ritual.entries.forEach { r ->
@@ -437,7 +437,7 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             }
         }
         Spacer(Modifier.height(6.dp))
-        Chip("Open ritual") { host.openRitual(); onClose() }
+        Chip("Open revival") { host.openRitual(); onClose() }
 
         Section("Moments")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

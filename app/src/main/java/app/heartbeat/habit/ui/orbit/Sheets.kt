@@ -145,7 +145,7 @@ internal fun YourHeartSheet(label: HeartLabel, cpr: Int, onDismiss: () -> Unit) 
                 HeartLabel.STRONG to "7 or more days in a row.",
                 HeartLabel.STEADY to "Beating along. Every logged day keeps it here.",
                 HeartLabel.FAINT to "1 to 3 days missed. One beat brings it back.",
-                HeartLabel.QUIET to "4 or more days missed. A comeback ritual welcomes you back.",
+                HeartLabel.QUIET to "4 or more days missed. A revival welcomes you back.",
                 HeartLabel.RECOVERING to "After a long gap: three days tapping along, then Steady.",
             )
             for ((l, text) in rows) {

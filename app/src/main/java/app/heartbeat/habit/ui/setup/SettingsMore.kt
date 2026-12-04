@@ -256,9 +256,9 @@ fun ComebackScreen(
     val p = home.prefs
     var pauseDays by rememberSaveable { mutableIntStateOf(3) }
     val pausedNow = home.today in p.paused
-    SubScreen("Comeback rituals", onBack) {
-        ToggleRow("Comeback rituals", "After missed days, a short ritual welcomes you back.", p.ritualsOn, onRitualsOn)
-        ToggleRow("Tap instead of hold", "Plays a short version of each ritual with a single tap.", p.tapInsteadOfHold, onTapInstead)
+    SubScreen("Revivals", onBack) {
+        ToggleRow("Revivals", "After missed days, a short revival welcomes you back.", p.ritualsOn, onRitualsOn)
+        ToggleRow("Tap instead of hold", "Plays a short version of each revival with a single tap.", p.tapInsteadOfHold, onTapInstead)
         Spacer(Modifier.height(16.dp))
         Text("The ladder", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Caption(

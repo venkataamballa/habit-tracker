@@ -461,11 +461,11 @@ fun Sketch.drop(d: SceneData, f: RitualFrame) {
     if (lit) {
         val land = kf(seg(r, 1.1f, 1.6f), floatArrayOf(0f, .4f, .7f, 1f), floatArrayOf(.1f, 1.5f, .9f, 1f))
         if (r >= 1.1f) stroke(beatPath(tX, Y, w, 84 * .35f * land), h2, 3.2f)
-        if (r >= 1.8f) text(px, Y + 46, 13f, "Topped up", ac, 400, Anchor.MIDDLE)
+        if (r >= 1.8f) text(px, Y + 46, 13f, "Full again", ac, 400, Anchor.MIDDLE)
     }
     countBlock(
         24f, 440f, "${d.before}", "${d.after}", rollU(r, 1.2f, 1.75f), kickK(r, 1.7f, 2.15f),
-        when { r >= 1.8f -> "Topped up. Welcome back"; fire -> "Today’s beat fires back"; f.holding -> "Keep holding… let go"; else -> "A few quiet days. Hold to fill a drop" },
+        when { r >= 1.8f -> "Full again. Welcome back"; fire -> "Today’s beat fires back"; f.holding -> "Hold… steady drip"; else -> "A few quiet days. Hold for a slow drip" },
         if (lit) ac else null, 96f,
     )
 }
@@ -794,9 +794,15 @@ fun Sketch.ember(d: SceneData, f: RitualFrame) {
     val c = f.clock
     val heat = ez(cl(nb / 3f * .7f + (if (f.logged) seg(r, 0f, .8f) * .3f else 0f)))
     val EX = 195f
-    val rise = ez(seg(r, .32f, 1.28f)); val EY = lerp(600f, 410f, rise); val er = lerp(14f, 6f, rise)
-    hdr(d.name, if (r >= 3.4f) "Day 1" else d.dayLine)
-    badge(if (r >= 2.7f) d.badgeAfter else d.badgeBefore)
+    // Two endings, no heart symbol (decided 2026-12-04): the ember rises to 6 o'clock and two lights draw the new
+    // ring, or it rises to the middle and bursts once into the thirty days. Which one varies from one Ember to the next.
+    val burst = d.before % 2 == 1
+    val CX = 195f; val CY = 419f; val RR = 130f
+    val rise = ez(seg(r, .32f, 1.0f)); val EY = lerp(600f, if (burst) CY else CY + RR, rise)
+    val tight = if (burst) seg(r, 1.0f, 1.25f) else 0f
+    val er = lerp(14f, 7f, rise) * (1 - .45f * tight)
+    hdr(d.name, if (r >= 3.1f) "Day 1" else d.dayLine)
+    badge(if (r >= 2.5f) d.badgeAfter else d.badgeBefore)
     val oldOp = .25f * (1 - seg(c, .16f, 2.4f))
     if (oldOp > 0f) group(oldOp) { ring("R".repeat(30), 195f, 419f, 130f, 54f) }
     // the live swipe
@@ -815,7 +821,7 @@ fun Sketch.ember(d: SceneData, f: RitualFrame) {
             circle(EX + (r1 - .5f) * 90 * q, 600 - (40 + r2 * 160) * q, 1.2f + r2 * 1.8f, h2, 1 - q)
         }
     }
-    val hop = 1 - seg(r, 1.28f, 1.92f)
+    val hop = if (burst) (if (r >= 1.25f) 0f else 1f) else 1 - seg(r, 1.0f, 1.5f)
     if (hop > 0f) group(hop) {
         val fl = 1 + .08f * sin(c * 9) * heat
         val eg = Brush.radialGradient(0f to h2.copy(alpha = .9f), .35f to h1.copy(alpha = .5f), 1f to ac.copy(alpha = 0f), center = Offset(EX, EY), radius = (40 + heat * 120) * fl)
@@ -823,21 +829,64 @@ fun Sketch.ember(d: SceneData, f: RitualFrame) {
         ellipse(EX, EY, er * 1.3f, er, if (heat > .2f) ac else dim2)
         ellipse(EX - 3, EY - 2, er * .6f, er * .45f, h2, heat)
     }
-    val hd = ez(seg(r, 1.12f, 2.4f))
-    val hb = bump(r, 2.72f, .13f) + .7f * bump(r, 3.0f, .13f)
-    val hOut = 1 - seg(r, 3.36f, 3.92f)
-    if (hd > 0f && hOut > 0f) group(hOut) {
-        glow(195f, 410f, 120 + hb * 40, h1, .3f * hd + .3f * hb)
-        heartAt(195f, 410f, 9 + hb * .8f, fillCol = ac, fillOp = seg(r, 2.24f, 2.72f) * .85f, strokeCol = h2, strokeW = 3f, drawn = hd)
+    val TWO_PI = 2 * PI.toFloat()
+    fun slot(i: Int, rad: Float): Offset { val a = (i + .5f) / 30f * TWO_PI; return Offset(CX - rad * sin(a), CY + rad * cos(a)) }
+    fun day(q: Offset, heat2: Float) {
+        if (heat2 > .02f) glow(q.x, q.y, 6 + 14 * heat2, h1, .5f * heat2)
+        circle(q.x, q.y, 2.6f + 2f * heat2, if (heat2 > .5f) h2 else if (heat2 > .12f) ac else ls)
     }
-    val rg = seg(r, 3.36f, 4.0f)
+    fun backOut(v: Float): Float { val w = v - 1; return 1 + 2.9f * w * w * w + 1.9f * w * w }
+    val m = max(bump(r, 2.5f, .13f), .8f * bump(r, 2.85f, .13f))
+    val rg = seg(r, 3.1f, 3.7f)
+    if (f.logged && rg < 1f) group(1 - rg) {
+        if (!burst) {
+            val p = ez(seg(r, 1.0f, 2.2f))
+            if (p > 0f) {
+                for (i in 0 until 30) {
+                    val fr = (i + .5f) / 30f
+                    val dd = min(fr, 1 - fr) * 2
+                    if (dd > p) continue
+                    day(slot(i, RR * (1 + .04f * m)), max(cl(1 - (p - dd) * 4) * (1 - seg(r, 2.2f, 2.5f)), m))
+                }
+                if (p < 1f) for (fr in listOf(p / 2, 1 - p / 2)) {
+                    val a = fr * TWO_PI
+                    val qx = CX - RR * sin(a); val qy = CY + RR * cos(a)
+                    glow(qx, qy, 26f, h1, .8f)
+                    circle(qx, qy, 6f, white)
+                }
+                val meet = seg(r, 2.2f, 2.6f)
+                if (meet > 0f && meet < 1f) glow(CX, CY - RR, 40 + 60 * meet, h2, .8f * (1 - meet))
+            }
+        } else if (r >= 1.25f) {
+            val v = r - 1.25f
+            if (v < .35f) circle(CX, CY, 20 + 120 * ez(v / .35f), h2, .5f * (1 - v / .35f))
+            val sw = v / .7f
+            if (sw < 1f) ringStroke(CX, CY, 220 * (1 - (1 - sw) * (1 - sw)), h2, 3f * (1 - sw) + .5f, .55f * (1 - sw))
+            for (i in 0 until 30) {
+                val u2 = cl((v - rnd(i + 3f) * .15f) / .9f)
+                val q = slot(i, RR * backOut(u2) * (1 + .04f * m))
+                if (u2 > 0f && u2 < 1f) {
+                    val q0 = slot(i, RR * backOut(max(0f, u2 - .12f)))
+                    line(q0.x, q0.y, q.x, q.y, h1, 2f, .5f * (1 - u2))
+                }
+                day(q, max(1 - seg(v, .9f, 1.5f), m))
+            }
+            for (i in 0 until 26) {
+                val a = rnd(i * 2.3f + 1) * TWO_PI
+                val sp = 40 + 150 * rnd(i * 5.1f + 2)
+                val life = .6f + .7f * rnd(i + 9f)
+                if (v < life) circle(CX + cos(a) * sp * v, CY + sin(a) * sp * v + 120 * v * v, 1.2f + 1.6f * rnd(i + 4f), h2, 1 - v / life)
+            }
+        }
+        if (m > .03f) ringStroke(CX, CY, RR * (1 + .04f * m), h1, 6f, .3f * m)
+    }
     if (rg > 0f) group(rg) {
         ring("L" + "U".repeat(29), 195f, 419f, 130f, 54f)
         text(195f, 449f, 100f, "${d.after}", h2, 800, Anchor.MIDDLE)
         text(195f, 479f, 15f, "beats logged", tx, 600, Anchor.MIDDLE)
     }
     val msg = when {
-        f.logged && r >= 3.36f -> "A fresh heart. Your ${d.before} beats are kept"
+        f.logged && r >= 3.1f -> "A fresh heart. Your ${d.before} beats are kept"
         f.logged -> "A new heart"
         f.nudge < 1.6f -> "Swipe up, gently"
         nb > 0 -> "Again, gently…"

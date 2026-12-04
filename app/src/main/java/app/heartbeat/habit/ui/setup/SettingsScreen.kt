@@ -135,11 +135,11 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
 
             Spacer(Modifier.height(20.dp))
             SettingRow(
-                label = "Comeback rituals",
+                label = "Revivals",
                 value = if (home.prefs.ritualsOn) "On" else "Off",
                 onClick = actions.onOpenComeback,
             )
-            Caption("Rituals, CPR moment, tap instead of hold, paused days.")
+            Caption("Revivals, CPR moment, tap instead of hold, paused days.")
 
             Spacer(Modifier.height(32.dp))
             Text("Start over", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)

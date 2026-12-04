@@ -260,9 +260,9 @@ private fun screenTitle(s: Screen): String = when (s) {
     Screen.Settings -> "Settings"
     Screen.History -> "History"
     Screen.Appearance -> "Appearance"
-    Screen.Comeback -> "Comeback rituals"
+    Screen.Comeback -> "Revivals"
     Screen.FirstBeat -> "First beat"
-    is Screen.RitualScreen -> "Ritual: ${s.ritual.title}" + if (s.replay) " (replay)" else ""
+    is Screen.RitualScreen -> "Revival: ${s.ritual.title}" + if (s.replay) " (replay)" else ""
 }
 
 /** Material3 theme mapped onto the live palette so stock components match. */
@@ -369,7 +369,7 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
             Ritual.BREATHE to 7, Ritual.LANTERN to 7, Ritual.PACEMAKER to 7, Ritual.EMBER to 10,
         )
         Ritual.entries.forEach { r ->
-            steps += Step("Ritual · ${r.title}") {
+            steps += Step("Revival · ${r.title}") {
                 vm.navigate(Screen.Orbit)
                 vm.devFillHistory("B".repeat(12) + "S".repeat(gaps[r] ?: 3), null)
                 delay(1_200)
@@ -377,7 +377,7 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
                 // Waits for the ritual to play itself and close (or moves on after 16 s).
                 delay(2_000)
                 var waited = 0
-                while (waited < 14_000 && screenName.startsWith("Ritual")) { delay(250); waited += 250 }
+                while (waited < 14_000 && screenName.startsWith("Revival")) { delay(250); waited += 250 }
                 delay(1_200)
             }
         }
@@ -444,9 +444,9 @@ class ViewModelDevHost(private val vm: MainViewModel, private val context: andro
         )
         Ritual.entries.forEach { r ->
             val days = gaps[r] ?: 3
-            val after = if (r == Ritual.PACEMAKER) "the day after a long ritual" else "$days quiet days"
+            val after = if (r == Ritual.PACEMAKER) "the day after a long revival" else "$days quiet days"
             steps += TourStep(
-                "Ritual · ${r.title}",
+                "Revival · ${r.title}",
                 "After $after: tap the main button, then ${app.heartbeat.habit.ui.ritual.instruction(r, false).replaceFirstChar { it.lowercase() }}",
                 setup = {
                     DevOverrides.ritual = r

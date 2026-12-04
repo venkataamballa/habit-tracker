@@ -321,41 +321,79 @@ private fun Sketch.spareBeats(geo: OrbitGeometry, slots: List<Int>, u: Float, ch
 // 4. Kintsugi: the gap is a crack, and gold runs along it
 // ------------------------------------------------------------------------------------------------
 private fun Sketch.kintsugi(geo: OrbitGeometry, slots: List<Int>, u: Float, chip: Offset, t: Float) {
+    // "Break and join" (decided 2026-12-04): the rest of the ring dims, the ring cracks open at the missed days,
+    // thick gold pours into the break, and the break closes with a glint. A gold seam stays.
     if (slots.isEmpty()) return
     val k = geo.k()
     val n = slots.size
-    val drop = seg(t, .1f, .28f); val flow = seg(t, .3f, .62f); val cool = seg(t, .62f, .72f)
+    val dimIn = seg(t, .04f, .14f); val dimOut = seg(t, .74f, .84f)
+    val open = ez(seg(t, .06f, .18f)) - ez(seg(t, .56f, .68f))
+    val drop = seg(t, .12f, .26f); val flow = seg(t, .26f, .56f); val join = seg(t, .56f, .68f); val cool = seg(t, .68f, .8f)
     val g0 = slots.first().toFloat()
+    val g1 = g0 + n
     val head = g0 + n * ez(flow)
-    val done = flow >= 1f
     val steps = 11 * n
+
+    // Dim everything else so the eye lands on the break.
+    val scrim = .6f * (dimIn - dimOut)
+    if (scrim > 0f) rect(0f, 0f, ds.size.width, ds.size.height, 0f, bg, scrim)
+
     val crackPts = (0..steps).map { j ->
         val a = g0 + n * j.toFloat() / steps
         val jit = (if (j % 2 == 1) 1f else -1f) * (3 + 5 * rnd(j * 7.3f)) * k
         geo.at(a, geo.radius + jit)
     }
     fun crackPath(upTo: Int) = Path().apply { crackPts.take(upTo + 1).forEachIndexed { j, p -> if (j == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
-    if (!done) stroke(crackPath(steps), sk, 2f * k, .8f)
+    if (join < 1f) stroke(crackPath(steps), sk, 2.4f * k, .9f * (1 - join))
+
+    // The broken ends: two jagged edges that pull apart, with a few chips falling away.
+    if (open > .02f) {
+        val w = .32f * open
+        for ((edge, dir) in listOf(g0 to -1f, g1 to 1f)) {
+            val a = geo.at(edge + dir * w, geo.radius - 9f * k)
+            val b = geo.at(edge + dir * (w + .12f), geo.radius + 1f * k)
+            val c2 = geo.at(edge + dir * w, geo.radius + 10f * k)
+            val shard = Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c2.x, c2.y) }
+            stroke(shard, h2, 3f * k, open)
+            for (i in 0 until 3) {
+                val f = seg(t, .08f + .02f * i, .3f + .03f * i)
+                if (f <= 0f || f >= 1f) continue
+                val from = geo.at(edge + dir * (.1f + .12f * i), geo.radius + (rnd(i * 3.1f + edge) - .5f) * 10f * k)
+                circle(from.x + dir * 6f * k * f, from.y + 34f * k * f * f, (2.2f - .5f * i) * k, h2, 1 - f)
+            }
+        }
+    }
+
+    // A drop of gold leaves the CPR dots and lands at the start of the break.
     if (drop > 0f && drop < 1f) {
         val e = geo.at(g0)
         val x = lerp(chip.x, e.x, ez(drop)); val y = lerp(chip.y, e.y, drop * drop)
-        glow(x, y, 14 * k, h1, .6f)
-        circle(x, y, 5 * k, h2)
+        glow(x, y, 22 * k, gold, .7f)
+        circle(x, y, 6.5f * k, gold)
+        circle(x - 1.5f * k, y - 1.5f * k, 2.2f * k, h2)
     }
+
+    // Thick molten gold pours along the break.
     if (flow > 0f) {
         val k1 = ((head - g0) / n * steps).roundToInt()
         val part = crackPath(k1)
-        stroke(part, h1, 7f * k, .3f)
-        stroke(part, h2, 3f * k)
-        if (!done) { val hp = geo.at(head); glow(hp.x, hp.y, 18 * k, h1, .7f) }
+        val thick = lerp(8f, 3.2f, cool)
+        stroke(part, gold, (thick + 10f) * k, .22f)
+        stroke(part, gold, thick * k)
+        stroke(part, h2, 1.6f * k, .8f * (1 - cool))
+        if (flow < 1f) { val hp = geo.at(head); glow(hp.x, hp.y, 26 * k, h2, .85f); circle(hp.x, hp.y, 5f * k, h2) }
         slots.forEach { i ->
             val f = cl(head - i)
-            if (!done && f > .5f) savedDay(geo, i, ez((f - .5f) * 2) * .999f, true)
+            if (join <= 0f && f > .5f) savedDay(geo, i, ez((f - .5f) * 2) * .999f, true)
         }
-        if (done) {
-            slots.forEach { savedDay(geo, it, 1f, true) }
-            stroke(crackPath(steps), gold, 2.4f * k, 1 - .5f * cool)
-        }
+        if (join > 0f) slots.forEach { savedDay(geo, it, 1f, true) }
+    }
+
+    // The join: one glint runs back along the seam as the break closes.
+    if (join > 0f && join < 1f) {
+        val at = geo.at(lerp(g1, g0, join))
+        glow(at.x, at.y, 30 * k, h2, .9f * (1 - kotlin.math.abs(join - .5f) * 2f) + .2f)
+        circle(at.x, at.y, 3.5f * k, white, 1 - join)
     }
     finishGlow(geo, slots, cool)
 }
