@@ -17,8 +17,8 @@ object AppClock {
 
     @Volatile var fixedTime: LocalTime? = null
 
-    /** Fast clock: one app day lasts this many real minutes. Null = normal speed. */
-    @Volatile var dayMinutes: Int? = null
+    /** Fast clock: one app day lasts this many real seconds. Null = normal speed. */
+    @Volatile var daySeconds: Int? = null
 
     /** Fast clock anchor: the real time (epoch ms) and app time it started from. */
     @Volatile var fastRealStart: Long = 0L
@@ -31,14 +31,14 @@ object AppClock {
     }
 
     private fun base(): LocalDateTime {
-        val m = dayMinutes
+        val m = daySeconds
         val start = fastAppStart
         if (m == null || start == null) return LocalDateTime.now().plusDays(offsetDays)
         val realMs = System.currentTimeMillis() - fastRealStart
         return start.plus((realMs.toDouble() * speed(m)).toLong(), ChronoUnit.MILLIS)
     }
 
-    private fun speed(minutes: Int): Double = 24.0 * 60.0 / minutes
+    private fun speed(seconds: Int): Double = 24.0 * 3600.0 / seconds
 
     fun today(): LocalDate = now().toLocalDate()
 
@@ -48,29 +48,29 @@ object AppClock {
     fun realMillisUntilNextMidnight(slackMillis: Long = 300L): Long {
         val now = base()
         val appMs = Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(0L)
-        val m = dayMinutes ?: return appMs + 1_000L
+        val m = daySeconds ?: return appMs + 1_000L
         return (appMs / speed(m)).toLong() + slackMillis
     }
 
     /** Moves the app's date by [days], whichever speed the clock runs at. */
     fun shiftDays(days: Long) {
         val start = fastAppStart
-        if (dayMinutes != null && start != null) fastAppStart = start.plusDays(days) else offsetDays += days
+        if (daySeconds != null && start != null) fastAppStart = start.plusDays(days) else offsetDays += days
     }
 
-    /** Runs the clock fast from the current app time: a day lasts [minutes] real minutes. */
-    fun startFast(minutes: Int) {
+    /** Runs the clock fast from the current app time: a day lasts [seconds] real seconds. */
+    fun startFast(seconds: Int) {
         val from = base()
         fixedTime = null
         fastRealStart = System.currentTimeMillis()
         fastAppStart = from
-        dayMinutes = minutes
+        daySeconds = seconds
     }
 
     /** Back to normal speed, keeping the app's current date. */
     fun stopFast() {
         val day = base().toLocalDate()
-        dayMinutes = null
+        daySeconds = null
         fastAppStart = null
         offsetDays = ChronoUnit.DAYS.between(LocalDate.now(), day)
     }
@@ -78,7 +78,7 @@ object AppClock {
     fun reset() {
         offsetDays = 0L
         fixedTime = null
-        dayMinutes = null
+        daySeconds = null
         fastAppStart = null
     }
 }

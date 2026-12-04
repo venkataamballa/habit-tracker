@@ -81,7 +81,7 @@ private const val PREFS = "heartbeat_dev_mode"
 private const val KEY_ON = "on"
 private const val KEY_OFFSET = "clock_offset"
 private const val KEY_TIME = "clock_time"
-private const val KEY_FAST_MIN = "clock_fast_minutes"
+private const val KEY_FAST_MIN = "clock_fast_seconds"
 private const val KEY_FAST_REAL = "clock_fast_real"
 private const val KEY_FAST_APP = "clock_fast_app"
 
@@ -118,7 +118,7 @@ internal object RealDevTools : DevTools {
         val fast = p.getInt(KEY_FAST_MIN, 0)
         val fastApp = p.getString(KEY_FAST_APP, null)?.let { runCatching { java.time.LocalDateTime.parse(it) }.getOrNull() }
         if (fast > 0 && fastApp != null) {
-            AppClock.dayMinutes = fast
+            AppClock.daySeconds = fast
             AppClock.fastRealStart = p.getLong(KEY_FAST_REAL, System.currentTimeMillis())
             AppClock.fastAppStart = fastApp
         }
@@ -128,7 +128,7 @@ internal object RealDevTools : DevTools {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_OFFSET, AppClock.offsetDays)
             .putString(KEY_TIME, AppClock.fixedTime?.toString())
-            .putInt(KEY_FAST_MIN, AppClock.dayMinutes ?: 0)
+            .putInt(KEY_FAST_MIN, AppClock.daySeconds ?: 0)
             .putLong(KEY_FAST_REAL, AppClock.fastRealStart)
             .putString(KEY_FAST_APP, AppClock.fastAppStart?.toString())
             .apply()
@@ -363,16 +363,17 @@ private fun ToolsPanel(host: DevHost, tools: RealDevTools, onClose: () -> Unit, 
             Chip("Real clock") { AppClock.reset(); tools.saveClock(context); host.clockChanged(); tick++ }
         }
 
-        Section("Fast days (" + (AppClock.dayMinutes?.let { "a day lasts $it min" } ?: "normal speed") + ")")
+        fun dayLabel(sec: Int) = if (sec < 60) "$sec sec" else "${sec / 60} min"
+        Section("Fast days (" + (AppClock.daySeconds?.let { "a day lasts " + dayLabel(it) } ?: "normal speed") + ")")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(3, 5, 10).forEach { m ->
-                Chip("Day = $m min", selected = AppClock.dayMinutes == m) {
-                    AppClock.startFast(m); tools.saveClock(context); host.clockChanged(); tick++
-                    onToast("A day now lasts $m minutes")
+            listOf(30, 180, 300, 600).forEach { sec ->
+                Chip("Day = " + dayLabel(sec), selected = AppClock.daySeconds == sec) {
+                    AppClock.startFast(sec); tools.saveClock(context); host.clockChanged(); tick++
+                    onToast("A day now lasts " + dayLabel(sec))
                 }
             }
-            Chip("Normal speed", selected = AppClock.dayMinutes == null) {
-                if (AppClock.dayMinutes != null) AppClock.stopFast()
+            Chip("Normal speed", selected = AppClock.daySeconds == null) {
+                if (AppClock.daySeconds != null) AppClock.stopFast()
                 tools.saveClock(context); host.clockChanged(); tick++
             }
         }
