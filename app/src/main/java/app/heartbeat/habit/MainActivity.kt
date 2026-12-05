@@ -16,10 +16,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -353,7 +351,7 @@ private fun screenTransition(from: Screen, to: Screen, still: Boolean): ContentT
         (fadeIn(tween(260, delayMillis = 60)) + slideInHorizontally(tween(320, easing = ease)) { dir * it / 9 }) togetherWith
             (fadeOut(tween(140)) + slideOutHorizontally(tween(320, easing = ease)) { -dir * it / 14 })
     }
-    return transform.using(SizeTransform(clip = false) { _, _ -> snap() })
+    return transform
 }
 
 private fun screenTitle(s: Screen): String = when (s) {
