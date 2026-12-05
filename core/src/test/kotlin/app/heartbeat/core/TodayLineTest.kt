@@ -9,7 +9,7 @@ import org.junit.Test
 
 class TodayLineTest {
     @Test fun loggedDaySaysDone() {
-        assertEquals("Done for today. See you tomorrow.", TodayLine.line(5, "After dinner", "one page", null, 20, logged = true))
+        assertEquals("That is it for today. See you tomorrow.", TodayLine.line(5, "After dinner", "one page", null, 20, logged = true))
     }
 
     @Test fun eveningPlanLooksAheadInTheMorning() {

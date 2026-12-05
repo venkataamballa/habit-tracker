@@ -143,7 +143,7 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
                 SettingRow(label = "Appearance", value = appearanceLabel(home.prefs.palette, home.prefs.mode), onClick = actions.onOpenAppearance, order = 4)
                 BeatStrength(initial = home.prefs.beatScale, onChange = actions.onBeatScaleChange)
                 Spacer(Modifier.height(4.dp))
-                AddWidgetRow()
+                AddWidgetRow(showName = home.prefs.widgetName)
             }
 
             Spacer(Modifier.height(20.dp))
@@ -300,8 +300,9 @@ private fun BeatStrength(initial: Float, onChange: (Float) -> Unit) {
 
 /** "Add widget to home screen": launcher pin request, or the manual steps when pinning isn't supported. */
 @Composable
-private fun AddWidgetRow() {
+private fun AddWidgetRow(showName: Boolean) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
     val placed = remember(resumes) { WidgetPinning.isPlaced(context) }
@@ -316,6 +317,23 @@ private fun AddWidgetRow() {
     )
     if (showManual) {
         Caption("Long-press your home screen → Widgets → Heartbeat", Modifier.padding(horizontal = 4.dp))
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Show habit name on widget", color = Accent.text, fontSize = 15.sp)
+            Caption("Turn off if you would rather people near your phone did not see it.")
+        }
+        Switch(
+            checked = showName,
+            onCheckedChange = { on ->
+                val appCtx = context.applicationContext
+                scope.launch {
+                    app.heartbeat.habit.data.ServiceLocator.prefs(appCtx).update { it.copy(widgetName = on) }
+                    app.heartbeat.habit.widget.refreshWidgets(appCtx)
+                }
+            },
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent.accent, checkedThumbColor = Accent.onAccent),
+        )
     }
     if (choosing) {
         WidgetChooser(

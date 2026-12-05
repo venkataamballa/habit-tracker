@@ -82,7 +82,7 @@ internal fun CheckInButton(
     val label = when (phase) {
         CheckInPhase.IDLE -> idleLabel
         CheckInPhase.RUNNING -> "Beat logged"
-        CheckInPhase.SETTLED -> "Beat logged"
+        CheckInPhase.SETTLED -> "Done for today"
     }
 
     Box(

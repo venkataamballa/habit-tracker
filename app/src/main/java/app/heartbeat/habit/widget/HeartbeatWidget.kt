@@ -150,8 +150,8 @@ abstract class BaseHeartbeatWidget(private val style: WidgetStyle) : GlanceAppWi
             todayLogged = report.todayLogged,
             art = art(report.days.map { it.kind }, letters, density, pal),
             palette = pal,
-            name = habit.name.trim(),
-            cue = habit.cue?.trim()?.trimEnd('.')?.replaceFirstChar { it.lowercase() }.orEmpty(),
+            name = if (p.widgetName) habit.name.trim() else "",
+            cue = if (p.widgetName) habit.cue?.trim()?.trimEnd('.')?.replaceFirstChar { it.lowercase() }.orEmpty() else "",
             streak = report.streak,
             label = report.label.label,
             comeback = !report.todayLogged && report.tier != ComebackTier.NONE && report.tier != ComebackTier.ONE_DAY,
@@ -260,7 +260,7 @@ private fun WidgetContent(state: WidgetState, style: WidgetStyle) {
     Column(modifier = background.clickable(action).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (state.hasHabit) state.name else "Heartbeat",
+                text = state.name.ifEmpty { "Heartbeat" },
                 style = TextStyle(color = text, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )

@@ -36,7 +36,7 @@ object TodayLine {
      * Once today is logged it only says so.
      */
     fun line(dayNumber: Int, cue: String?, smallest: String?, why: String?, hour: Int, logged: Boolean): String {
-        if (logged) return "Done for today. See you tomorrow."
+        if (logged) return "That is it for today. See you tomorrow."
         val small = smallest?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }?.replaceFirstChar { it.lowercase() }
         val reason = why?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
         val pick = Math.floorMod(dayNumber, 3)

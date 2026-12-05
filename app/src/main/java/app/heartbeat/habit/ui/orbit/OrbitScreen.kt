@@ -577,9 +577,11 @@ fun OrbitScreen(
                 // Today's line: built from the person's own answers; changes with the day and the stage.
                 Box(Modifier.height(lineH.dp).padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = state.todayLine,
-                        color = if (state.todayLogged) Accent.textSecondary else Accent.text,
-                        fontSize = 13.sp,
+                        // Once logged, the line is the clear "that is it for today": accent, bolder, with a tick.
+                        text = if (state.todayLogged && !state.restToday) "✓  " + state.todayLine else state.todayLine,
+                        color = if (state.todayLogged) Accent.accent else Accent.text,
+                        fontWeight = if (state.todayLogged) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = if (state.todayLogged) 15.sp else 13.sp,
                         lineHeight = 17.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

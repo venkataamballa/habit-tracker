@@ -32,6 +32,8 @@ data class PrefsState(
     /** "system", "dark" or "light". */
     val mode: String = "system",
     val ritualsOn: Boolean = true,
+    /** Widgets show the habit's name and cue; off hides them from people who can see the home screen. */
+    val widgetName: Boolean = true,
     val tapInsteadOfHold: Boolean = false,
     /** Hour a new day starts, 0..4 ("Day ends at"). */
     val dayEndsHour: Int = AppClock.DEFAULT_DAY_ENDS_HOUR,
@@ -113,6 +115,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
         val PALETTE = stringPreferencesKey("palette")
         val MODE = stringPreferencesKey("mode")
         val RITUALS_ON = booleanPreferencesKey("rituals_on")
+        val WIDGET_NAME = booleanPreferencesKey("widget_name")
         val TAP_INSTEAD = booleanPreferencesKey("tap_instead_of_hold")
         val DAY_ENDS = androidx.datastore.preferences.core.intPreferencesKey("day_ends_hour")
         val CPR_MOMENT = stringPreferencesKey("cpr_moment")
@@ -144,6 +147,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
                 palette = p[PALETTE] ?: "amber",
                 mode = p[MODE] ?: "system",
                 ritualsOn = p[RITUALS_ON] ?: true,
+                widgetName = p[WIDGET_NAME] ?: true,
                 tapInsteadOfHold = p[TAP_INSTEAD] ?: false,
                 dayEndsHour = (p[DAY_ENDS] ?: AppClock.DEFAULT_DAY_ENDS_HOUR).coerceIn(0, 4).also { AppClock.dayEndsHour = it },
                 cprMoment = p[CPR_MOMENT],
@@ -164,6 +168,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
             p[PALETTE] = s.palette
             p[MODE] = s.mode
             p[RITUALS_ON] = s.ritualsOn
+            p[WIDGET_NAME] = s.widgetName
             p[TAP_INSTEAD] = s.tapInsteadOfHold
             p[DAY_ENDS] = s.dayEndsHour
             if (s.cprMoment == null) p.remove(CPR_MOMENT) else p[CPR_MOMENT] = s.cprMoment
