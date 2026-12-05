@@ -25,7 +25,6 @@ import app.heartbeat.habit.MainActivity
 import app.heartbeat.habit.data.AppClock
 import app.heartbeat.habit.data.Habit
 import app.heartbeat.habit.data.ServiceLocator
-import app.heartbeat.habit.ui.setup.SetupTrail
 import app.heartbeat.habit.ui.theme.Palettes
 import app.heartbeat.habit.ui.theme.ThemeState
 import kotlinx.coroutines.flow.first
@@ -99,19 +98,7 @@ class FlowTest {
         compose.onAllNodes(hasSetTextAction())[0].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Read 10 pages")) }
         pump()
         // One question per screen: the habit is required, the next three can be skipped, then Start.
-        val nextNodes = compose.onAllNodes(hasText("Next")).fetchSemanticsNodes(atLeastOneRootRequired = false)
-        val probe = "next=" + nextNodes.map { n ->
-            "click=${SemanticsActions.OnClick in n.config},disabled=${SemanticsProperties.Disabled in n.config}"
-        } + " edit=" + compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes(atLeastOneRootRequired = false)
-            .map { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
         tapText("Next")
-        pump(1500)
-        if (!has("When will you do it?")) {
-            val err = runCatching { compose.waitForIdle() }.exceptionOrNull()
-            val root = generateSequence(err) { it.cause }.lastOrNull()
-            throw AssertionError("ERR=$root AT=${root?.stackTrace?.take(6)?.joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }} trail=${SetupTrail.log}")
-        }
-        assertTrue("trail=${SetupTrail.log} after Next: $probe q2=${has("When will you do it?")} q1=${has("What habit do you want to build?")}", has("When will you do it?"))
         repeat(3) { i ->
             waitFor("question ${i + 2}") { has("Skip for now") }
             shot("flow-01-setup-q${i + 2}")

@@ -88,7 +88,7 @@ def main():
     time.sleep(4)
     shot("01-first-run")
 
-    # First run: name, Start.
+    # First run: the habit name.
     p = wait("Habit") or wait("e.g. Read 10 pages")
     if p:
         sh("shell", "input", "tap", str(p[0]), str(p[1]))
@@ -97,6 +97,14 @@ def main():
         sh("shell", "input", "keyevent", "111")  # escape: hide keyboard
         time.sleep(1)
     shot("02-name-typed")
+    # One question per screen: Next, then skip the three optional questions, then Start.
+    tap_text("Next")
+    for i in (2, 3, 4):
+        wait("Skip for now")
+        shot(f"02-setup-q{i}")
+        tap_text("Skip for now")
+    wait("Start")
+    shot("02-setup-q5")
     tap_text("Start")
     time.sleep(2)
     shot("03-first-beat")
