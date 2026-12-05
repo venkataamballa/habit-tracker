@@ -386,6 +386,8 @@ class FlowTest {
     private fun pump(ms: Long = 300) {
         var left = ms
         while (left > 0) {
+            // State written straight from a semantics action is not announced by itself in this harness.
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             compose.mainClock.advanceTimeBy(16)
             Thread.sleep(2)
