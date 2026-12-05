@@ -106,6 +106,11 @@ class FlowTest {
             .map { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
         tapText("Next")
         pump(1500)
+        if (!has("When will you do it?")) {
+            val err = runCatching { compose.waitForIdle() }.exceptionOrNull()
+            val root = generateSequence(err) { it.cause }.lastOrNull()
+            throw AssertionError("ERR=$root AT=${root?.stackTrace?.take(6)?.joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }} trail=${SetupTrail.log}")
+        }
         assertTrue("trail=${SetupTrail.log} after Next: $probe q2=${has("When will you do it?")} q1=${has("What habit do you want to build?")}", has("When will you do it?"))
         repeat(3) { i ->
             waitFor("question ${i + 2}") { has("Skip for now") }
