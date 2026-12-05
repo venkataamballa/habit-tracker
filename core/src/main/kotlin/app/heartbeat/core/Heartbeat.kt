@@ -17,6 +17,9 @@ data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false, val sou
         const val SOURCE_BACKFILL = "backfill"
         const val SOURCE_NOTIFICATION = "notification"
         const val SOURCE_WIDGET = "widget"
+
+        /** "I did the small version": counts like any beat, drawn shorter. */
+        const val SOURCE_SMALL = "small"
     }
 }
 
@@ -81,6 +84,9 @@ object Heartbeat {
     /** Spike height of a revived day: the smallest beat. */
     const val REVIVED_HEIGHT = 0.35f
 
+    /** A small-version beat is drawn at this share of its normal height. */
+    const val SMALL_SCALE = 0.55f
+
     /** Beat height grows over the first 7 beats of a streak, then caps at full height. */
     fun beatHeight(streakPosition: Int): Float {
         if (streakPosition <= 0) return 0f
@@ -128,7 +134,8 @@ object Heartbeat {
             if (log != null) {
                 pos++
                 if (pos % HeartRules.CPR_EVERY == 0) bank = min(HeartRules.MAX_CPR, bank + 1)
-                out += Day(d, DayKind.BEAT, pos, beatHeight(pos), tier(pos), log.fixedLater, milestone(pos))
+                val h = beatHeight(pos) * (if (log.source == BeatLog.SOURCE_SMALL) SMALL_SCALE else 1f)
+                out += Day(d, DayKind.BEAT, pos, h, tier(pos), log.fixedLater, milestone(pos))
             } else if (d == today) {
                 // A pending today does not break the running streak.
                 out += Day(d, DayKind.PENDING, 0, 0f, null, false, null)

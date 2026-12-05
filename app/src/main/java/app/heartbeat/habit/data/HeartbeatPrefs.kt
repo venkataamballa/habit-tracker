@@ -51,6 +51,8 @@ data class PrefsState(
     val shown: Set<String> = emptySet(),
     /** Heart start before the last Ember, so undo can put it back. */
     val emberUndo: String? = null,
+    /** How a logged day felt ("easy" / "okay" / "hard"), from the one optional tap after logging. */
+    val feels: Map<LocalDate, String> = emptyMap(),
 )
 
 /** Display settings and heart extras. Obtained with [ServiceLocator.prefs]. */
@@ -75,7 +77,7 @@ interface HeartbeatPrefs {
 
     /** Restart / delete: forget every heart extra (keep the look). */
     suspend fun clearHeart() = update {
-        it.copy(revived = emptyMap(), paused = emptySet(), stitched = emptySet(), picks = emptyMap(), shown = emptySet(), emberUndo = null)
+        it.copy(revived = emptyMap(), paused = emptySet(), stitched = emptySet(), picks = emptyMap(), shown = emptySet(), emberUndo = null, feels = emptyMap())
     }
 }
 
@@ -124,6 +126,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
         val SEEN = stringSetPreferencesKey("seen_cards")
         val SHOWN = stringSetPreferencesKey("shown_moments")
         val EMBER_UNDO = stringPreferencesKey("ember_undo")
+        val FEELS = stringSetPreferencesKey("day_feels")
 
         fun day(s: String): LocalDate? = s.toLongOrNull()?.let(LocalDate::ofEpochDay)
 
@@ -152,6 +155,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
                 seen = p[SEEN].orEmpty(),
                 shown = p[SHOWN].orEmpty(),
                 emberUndo = p[EMBER_UNDO],
+                feels = pairs(p[FEELS]),
             )
         }
 
@@ -174,6 +178,8 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
             p[SEEN] = s.seen
             p[SHOWN] = s.shown
             if (s.emberUndo == null) p.remove(EMBER_UNDO) else p[EMBER_UNDO] = s.emberUndo
+            val keepFeels = s.feels.keys.sortedDescending().take(120).toSet()
+            p[FEELS] = s.feels.filterKeys { it in keepFeels }.map { (d, f) -> "${d.toEpochDay()}:$f" }.toSet()
         }
     }
 }

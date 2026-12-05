@@ -97,6 +97,16 @@ class FlowTest {
         waitFor("habit name field") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasSetTextAction())[0].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Read 10 pages")) }
         pump()
+        // One question per screen: the habit is required, the next three can be skipped, then Start.
+        tapText("Next")
+        repeat(3) { i ->
+            waitFor("question ${i + 2}") { has("Skip for now") }
+            shot("flow-01-setup-q${i + 2}")
+            tapText("Skip for now")
+            pump()
+        }
+        waitFor("last setup screen") { has("Start") }
+        shot("flow-01-setup-q5")
         tapText("Start")
         waitFor("First beat after Start") { has("Not now") }
         shot("flow-01b-first-beat")
@@ -112,6 +122,35 @@ class FlowTest {
         assertEquals(BeatLog.SOURCE_TAP, logs().single().source)
         pump(3000)
         shot("flow-03-day1-logged")
+    }
+
+    @Test
+    fun smallVersion_feel_andQuietUndo() {
+        runBlocking {
+            repo().saveHabit(Habit("Read 10 pages", today.minusDays(12), LocalTime.of(20, 0), cue = "After dinner", smallest = "One page", why = "To feel calmer at night"))
+            repo().replaceLogs((0L..11L).map { BeatLog(today.minusDays(12).plusDays(it)) })
+            ServiceLocator.prefs(app).update { it.copy(seen = it.seen + "card:orbit") }
+        }
+        open()
+        waitFor("small version link") { has("I did the small version") }
+        shot("flow-15-today-line")
+        tapText("I did the small version")
+        waitFor("small beat") { logs().any { it.date == today } }
+        assertEquals(BeatLog.SOURCE_SMALL, logs().first { it.date == today }.source)
+        pump(600)
+        shot("flow-16-small-logged")
+        // The quiet Undo is there for a few seconds and takes the beat back.
+        waitFor("undo link") { has("Undo") }
+        tapText("Undo")
+        waitFor("beat removed") { logs().none { it.date == today } }
+        // A full beat asks how it felt; one tap is stored and nothing needs confirming.
+        tapLog("Log today's beat")
+        waitFor("feel question") { has("Hard") }
+        shot("flow-17-feel")
+        tapText("Hard")
+        waitFor("feel stored") { runBlocking { ServiceLocator.prefs(app).current().feels[today] } == "hard" }
+        pump(2500)
+        assertTrue("the feel card goes away by itself", !has("Hard"))
     }
 
     @Test

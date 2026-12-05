@@ -218,6 +218,19 @@ fun RitualHost(
                 )
             }
         }
+        val why = home.habit.why?.trim().orEmpty()
+        if (why.isNotEmpty() && !replay && !landed) {
+            // The person's own reason, shown back when they return (saved at setup).
+            Text(
+                "You said: “$why”",
+                color = Accent.text.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            )
+        }
         Text(
             when {
                 replay -> "Replay · nothing is logged"

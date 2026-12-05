@@ -266,6 +266,7 @@ class MainViewModel(
                 prefs.update { p -> p.copy(stitched = p.stitched.filterTo(HashSet()) { lastBeat == null || !it.isAfter(lastBeat) }) }
             }
             repo.unlog(day)
+            prefs.update { p -> if (day in p.feels) p.copy(feels = p.feels - day) else p }
         }
     }
 
@@ -321,6 +322,12 @@ class MainViewModel(
 
     fun markShown(key: String) {
         viewModelScope.launch { prefs.update { it.copy(shown = it.shown + key) } }
+    }
+
+    /** The one optional tap after logging: how today felt. */
+    fun setFeel(key: String) {
+        val day = refreshToday()
+        viewModelScope.launch { prefs.update { it.copy(feels = it.feels + (day to key)) } }
     }
 
     fun markSeen(card: String) {

@@ -29,7 +29,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.heartbeat.core.BeatLog
 import app.heartbeat.core.HeartEngine
+import app.heartbeat.core.TodayLine
+import app.heartbeat.core.WeeklyLook
 import app.heartbeat.core.HeartStatus
 import app.heartbeat.core.HeartRules
 import app.heartbeat.habit.data.AppClock
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
 /** Maps the view model's home state onto what Orbit draws. */
 fun orbitState(h: HomeState): OrbitUiState {
     val r = h.report
+    val epoch = h.today.toEpochDay()
     val devOn = DevOverrides.reducedMotion || DevOverrides.slowMotion || DevOverrides.showSeed
     return OrbitUiState(
         habitName = h.habit.name,
@@ -132,6 +136,16 @@ fun orbitState(h: HomeState): OrbitUiState {
             }
         },
         dayNumber = r.dayNumber,
+        todayLine = TodayLine.line(r.dayNumber, h.habit.cue, h.habit.smallest, h.habit.why, AppClock.now().hour, r.todayLogged),
+        warmth = TodayLine.warmth(r.dayNumber),
+        welcomeDue = h.ring.isNotEmpty() && !r.todayLogged && "welcome:$epoch" !in h.prefs.shown,
+        feelToday = h.prefs.feels[h.today],
+        smallToday = h.logs.any { it.date == h.today && it.source == BeatLog.SOURCE_SMALL },
+        week = if (h.ritual == null && WeeklyLook.due(r.dayNumber) && "week:$epoch" !in h.prefs.shown) {
+            WeeklyLook.compute(r.days, h.logs, h.prefs.feels, !h.habit.smallest.isNullOrBlank())
+        } else {
+            null
+        },
     )
 }
 
@@ -190,6 +204,9 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                     onDismissQuiet = { viewModel.markShown("quiet:${home.today.toEpochDay()}") },
                                     onCprEventDone = viewModel::cprEventDone,
                                     onSeen = viewModel::markSeen,
+                                    onFeel = viewModel::setFeel,
+                                    onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },
+                                    onWeekSeen = { viewModel.markShown("week:${home.today.toEpochDay()}") },
                                 ),
                                 cprEvent = cprEvent,
                                 seen = home.prefs.seen,

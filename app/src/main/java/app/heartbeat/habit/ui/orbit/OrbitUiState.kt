@@ -53,4 +53,16 @@ data class OrbitUiState(
     /** Every day of this heart as G / R / P, for Full heart's unrolled year. */
     val heartStrip: String = "",
     val dayNumber: Int = 1,
+    /** Today's line: greeting, the plan and a nudge that changes with the stage and the day. */
+    val todayLine: String = "",
+    /** 0..1, how warm the glow behind the ring is (grows with the stage). */
+    val warmth: Float = 0f,
+    /** First open of this day: the ring wakes up and the line fades in. */
+    val welcomeDue: Boolean = false,
+    /** How today felt, once tapped ("easy" / "okay" / "hard"). */
+    val feelToday: String? = null,
+    /** Today's beat was the small version. */
+    val smallToday: Boolean = false,
+    /** The weekly look-back, on the days it is due and not yet seen. */
+    val week: app.heartbeat.core.WeekLook? = null,
 )

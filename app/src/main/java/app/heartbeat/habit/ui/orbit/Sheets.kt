@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -84,12 +86,14 @@ internal fun DayNoteSheet(
     stitched: Boolean,
     ashed: Boolean = false,
     onFix: () -> Unit,
+    onRemoveToday: (() -> Unit)? = null,
+    small: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val (title, body) = when {
-        day.date == today -> "Today" to if (todayLogged) "Today's beat is logged." else "Today's beat is waiting."
+        day.date == today -> "Today" to if (todayLogged && small) "Today's beat is logged as the small version. It counts like any other beat." else if (todayLogged) "Today's beat is logged." else "Today's beat is waiting."
         day.kind == DayKind.BEAT && day.fixedLater -> fixDayLabel(day.date) to "Logged later. It counts like any other beat (${day.streakPosition} in a row)."
         day.kind == DayKind.BEAT -> fixDayLabel(day.date) to "Logged on this day, beat ${day.streakPosition} of its streak."
         day.kind == DayKind.REVIVED && mark == "kintsugi" -> fixDayLabel(day.date) to "Saved by CPR (Kintsugi). The gold marks the mend."
@@ -121,6 +125,24 @@ internal fun DayNoteSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = Accent.accent, contentColor = Accent.onAccent),
                     modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp),
                 ) { Text("I did it · fix this day", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            if (onRemoveToday != null && day.date == today && todayLogged) {
+                // The quiet way to undo once the short Undo has gone.
+                Text(
+                    "Remove today's beat",
+                    color = Accent.textSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .padding(top = 16.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) {
+                            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                                onRemoveToday()
+                                onDismiss()
+                            }
+                        }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                )
             }
         }
     }
@@ -329,3 +351,62 @@ internal fun StoryCard(title: String, text: String, onGotIt: () -> Unit, modifie
     }
 }
 
+
+/** The weekly look-back: three plain facts and one idea. Never a report card. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WeekLookSheet(week: app.heartbeat.core.WeekLook, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Accent.surface,
+        contentColor = Accent.text,
+        scrimColor = Accent.background.copy(alpha = 0.5f),
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 28.dp)) {
+            Text("Your week", color = Accent.textSecondary, fontSize = 13.sp)
+            Text(week.headline, color = Accent.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+            Text(week.detail, color = Accent.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 18.dp).height(64.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                for ((date, mark) in week.days) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom, modifier = Modifier.width(28.dp)) {
+                        val (h, color) = when (mark) {
+                            app.heartbeat.core.WeekMark.FULL -> 40.dp to Accent.accent
+                            app.heartbeat.core.WeekMark.SMALL -> 22.dp to Accent.accent
+                            app.heartbeat.core.WeekMark.MISSED -> 4.dp to Accent.lineStrong
+                            app.heartbeat.core.WeekMark.PAUSED -> 4.dp to Accent.line
+                        }
+                        Box(Modifier.width(8.dp).height(h).clip(RoundedCornerShape(4.dp)).background(color))
+                        Text(
+                            date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
+                            color = Accent.textSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (week.hard > 0) {
+                Text(
+                    if (week.hard == 1) "1 day felt hard." else "${week.hard} days felt hard.",
+                    color = Accent.textSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+            Text("One idea for next week", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
+            Text(week.idea, color = Accent.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            Button(
+                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
+                colors = ButtonDefaults.buttonColors(containerColor = Accent.accent, contentColor = Accent.onAccent),
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp),
+            ) { Text("Got it", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}

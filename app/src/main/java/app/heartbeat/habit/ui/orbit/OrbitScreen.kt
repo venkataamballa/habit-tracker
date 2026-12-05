@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.geometry.Offset
+import app.heartbeat.core.BeatLog
 import app.heartbeat.core.ComebackTier
 import app.heartbeat.core.DayKind
 import app.heartbeat.core.HeartLabel
@@ -113,6 +114,9 @@ class OrbitActions(
     val onDismissQuiet: () -> Unit = {},
     val onCprEventDone: () -> Unit = {},
     val onSeen: (String) -> Unit = {},
+    val onFeel: (String) -> Unit = {},
+    val onWelcomeShown: () -> Unit = {},
+    val onWeekSeen: () -> Unit = {},
 )
 
 /**
@@ -154,6 +158,20 @@ fun OrbitScreen(
     val latestLogged by rememberUpdatedState(state.todayLogged)
     val latestState by rememberUpdatedState(state)
     val lastLogAt = remember { longArrayOf(-1L) }
+    /** "How did it feel today?" is on offer (after a beat lands), and the moment after a tap when it says Noted. */
+    var feelAsk by remember { mutableStateOf(false) }
+    var feelNoted by remember { mutableStateOf(false) }
+    /** The quiet Undo under the button, for a few seconds after a beat lands. */
+    var undoOffer by remember { mutableStateOf(false) }
+    // First open of the day: the ring wakes up clockwise from 6 o'clock and today's line fades in.
+    val welcome = remember(state.today) { state.welcomeDue }
+    val wake = remember(state.today) { Animatable(if (welcome) 0f else 1f) }
+    LaunchedEffect(state.today) {
+        if (welcome) {
+            actions.onWelcomeShown()
+            wake.animateTo(1f, tween(if (reduced) 500 else 1150))
+        }
+    }
 
     LaunchedEffect(state.todayLogged, state.today) {
         if (state.todayLogged && phase == CheckInPhase.IDLE) {
@@ -186,6 +204,7 @@ fun OrbitScreen(
     fun play(log: Boolean, source: String) {
         if (state.ring.isEmpty()) return
         lastLogAt[0] = System.nanoTime()
+        if (wake.value < 1f) scope.launch { wake.snapTo(1f) }
         if (log) {
             rollFrom = state.totalBeats
             actions.onLog(source)
@@ -198,6 +217,10 @@ fun OrbitScreen(
             runJob[0] = scope.launch {
                 timeline.snapTo(if (phase == CheckInPhase.SETTLED) Timeline.END else 0f)
                 lubDub(haptic)
+            }
+            if (log) {
+                undoOffer = true
+                if (source == BeatLog.SOURCE_SMALL) momentText = smallText(state.smallest) else feelAsk = state.feelToday == null
             }
             return
         }
@@ -222,9 +245,12 @@ fun OrbitScreen(
                     s.lubDubToday && s.cprHeld > 0 -> "Lub-dub · 7 in a row earned a CPR (${s.cprHeld} of 3)"
                     s.lubDubToday -> "Lub-dub · 7 in a row. Your CPR is full (3 of 3)"
                     s.fullCircleToday -> "Full circle · every beat of this ring"
+                    source == BeatLog.SOURCE_SMALL -> smallText(s.smallest)
                     "card:orbit" !in seen -> "Each tap is one beat. The ring is this lap of 30 days; finished laps rest inside it."
                     else -> null
                 }
+                undoOffer = true
+                if (source != BeatLog.SOURCE_SMALL) feelAsk = s.feelToday == null
                 if ("card:orbit" !in seen) actions.onSeen("card:orbit")
             }
         }
@@ -240,6 +266,10 @@ fun OrbitScreen(
     }
 
     fun undoToday() {
+        undoOffer = false
+        feelAsk = false
+        feelNoted = false
+        momentText = null
         runJob[0]?.cancel()
         phase = CheckInPhase.IDLE
         scope.launch { timeline.snapTo(0f) }
@@ -277,6 +307,23 @@ fun OrbitScreen(
         if (momentText != null) {
             delay(5_000)
             momentText = null
+        }
+    }
+    LaunchedEffect(undoOffer) {
+        if (undoOffer) {
+            delay(5_500)
+            undoOffer = false
+        }
+    }
+    // The feel question waits for any moment card to go, then stays a few seconds; ignoring it records nothing.
+    LaunchedEffect(feelAsk, feelNoted, momentText == null) {
+        if (feelNoted) {
+            delay(1_300)
+            feelAsk = false
+            feelNoted = false
+        } else if (feelAsk && momentText == null) {
+            delay(8_000)
+            feelAsk = false
         }
     }
 
@@ -342,10 +389,13 @@ fun OrbitScreen(
         val heightDp = if (constraints.hasBoundedHeight) maxHeight.value else widthDp * 844f / REF_WIDTH
         val s = min(widthDp / REF_WIDTH, heightDp / REF_MIN_HEIGHT)
         val headerTop = 4f
-        val cueShown = !state.cue.isNullOrBlank() || !state.smallest.isNullOrBlank()
-        val headerH = 48f + (if (cueShown) 20f else 0f) + 34f + 20f
+        val cueShown = state.todayLine.isNotBlank() && state.ring.isNotEmpty()
+        val lineH = if (cueShown) 38f else 0f
+        val headerH = 48f + lineH + 34f + 20f
         val buttonHeight = max(52f, 58f * s)
-        val buttonTop = heightDp - 20f - buttonHeight
+        // Under the button: one quiet link ("I did the small version", or Undo for a few seconds).
+        val linkH = 36f
+        val buttonTop = heightDp - 6f - linkH - buttonHeight
         val ringTop = headerTop + headerH + 8f
         val avail = (buttonTop - 28f - ringTop).coerceAtLeast(160f)
         val radiusDp = min(130f * s, avail / 2f - 38f * s).coerceAtLeast(70f)
@@ -431,6 +481,35 @@ fun OrbitScreen(
                     })
                 },
         ) {
+            if (state.warmth > 0f) {
+                // The glow warms as the habit settles in.
+                val c = Offset(geo.cx, geo.cy)
+                val a = 0.11f * state.warmth
+                drawCircle(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to Accent.accent.copy(alpha = 0f),
+                        0.66f to Accent.accent.copy(alpha = a),
+                        1f to Accent.accent.copy(alpha = 0f),
+                        center = c,
+                        radius = geo.radius * 1.5f,
+                    ),
+                    radius = geo.radius * 1.5f,
+                    center = c,
+                )
+            }
+            val w = if (reduced) 1f else wake.value
+            val sector = if (w < 1f) {
+                androidx.compose.ui.graphics.Path().apply {
+                    val big = geo.radius * 2.2f
+                    moveTo(geo.cx, geo.cy)
+                    arcTo(androidx.compose.ui.geometry.Rect(geo.cx - big, geo.cy - big, geo.cx + big, geo.cy + big), 88f, 4f + 356f * w, false)
+                    close()
+                }
+            } else {
+                null
+            }
+            if (sector != null) drawContext.canvas.save()
+            if (sector != null) drawContext.canvas.clipPath(sector)
             drawOrbit(
                 paths = paths,
                 phase = phase,
@@ -443,6 +522,21 @@ fun OrbitScreen(
                 flatlined = state.gap > 0 && !state.todayLogged,
                 extras = extras,
             )
+            if (sector != null) {
+                drawContext.canvas.restore()
+                // The light that wakes the ring.
+                val ang = Math.toRadians((90.0 + 360.0 * w))
+                val head = Offset(geo.cx + geo.radius * kotlin.math.cos(ang).toFloat(), geo.cy + geo.radius * kotlin.math.sin(ang).toFloat())
+                val glow = kotlin.math.sin(Math.PI * w).toFloat().coerceIn(0f, 1f)
+                val hour = app.heartbeat.habit.data.AppClock.now().hour
+                val tint = if (hour in 4..11) Accent.highlight else Accent.accent
+                drawCircle(
+                    brush = androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.55f * glow), tint.copy(alpha = 0f)), center = head, radius = 26f * u),
+                    radius = 26f * u,
+                    center = head,
+                )
+                drawCircle(tint.copy(alpha = glow), radius = 3.2f * u, center = head)
+            }
         }
 
         // ---- header: stats · title · settings, then cue line, heart badge, day line ----
@@ -470,18 +564,19 @@ fun OrbitScreen(
                 IconButtonBox("Settings", actions.onOpenSettings) { drawGear(Accent.textSecondary) }
             }
             if (cueShown) {
-                val cueLine = listOfNotNull(
-                    state.cue?.takeIf { it.isNotBlank() },
-                    state.smallest?.takeIf { it.isNotBlank() }?.let { "even $it counts" },
-                ).joinToString(" · ")
-                Text(
-                    text = cueLine,
-                    color = Accent.textSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.height(20.dp).padding(horizontal = 24.dp),
-                )
+                // Today's line: built from the person's own answers; changes with the day and the stage.
+                Box(Modifier.height(lineH.dp).padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = state.todayLine,
+                        color = if (state.todayLogged) Accent.textSecondary else Accent.text,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.graphicsLayer { alpha = ((wake.value - 0.55f) / 0.45f).coerceIn(0f, 1f) },
+                    )
+                }
             }
             HeartBadge(
                 label = state.label,
@@ -565,6 +660,68 @@ fun OrbitScreen(
             }
         }
 
+        androidx.compose.animation.AnimatedVisibility(
+            visible = feelAsk && momentText == null && state.todayLogged,
+            enter = androidx.compose.animation.fadeIn(tween(250)),
+            exit = androidx.compose.animation.fadeOut(tween(450)),
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = (buttonTop - 64f).dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Accent.surface)
+                    .border(1.dp, Accent.line, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .height(36.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (feelNoted) {
+                    Text("Noted", color = Accent.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                } else {
+                    Text("How did it feel today?", color = Accent.text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    for (f in app.heartbeat.core.Feel.entries) {
+                        Text(
+                            f.title,
+                            color = Accent.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, Accent.lineStrong, RoundedCornerShape(50))
+                                .clickable(role = Role.Button, onClickLabel = "Today felt ${f.title.lowercase()}") {
+                                    actions.onFeel(f.key)
+                                    feelNoted = true
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- one quiet link under the button ----
+        val smallOffer = phase == CheckInPhase.IDLE && !state.todayLogged && state.ritual == null && !state.smallest.isNullOrBlank() && !notStarted
+        val showUndo = undoOffer && state.todayLogged && phase != CheckInPhase.IDLE
+        if (smallOffer || showUndo) {
+            Text(
+                text = if (showUndo) "Undo" else "I did the small version",
+                color = Accent.textSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (buttonTop + buttonHeight + 2f).dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button) {
+                        if (showUndo) undoToday() else if (!tapGuarded()) play(log = true, source = BeatLog.SOURCE_SMALL)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+
         if (!notStarted) {
             val idleLabel = when {
                 ritualDay && state.ritual == Ritual.EMBER -> "Relight the fire"
@@ -582,8 +739,8 @@ fun OrbitScreen(
                 onClick = {
                     if (!tapGuarded()) when (phase) {
                         CheckInPhase.IDLE -> checkIn()
-                        CheckInPhase.SETTLED -> undoToday()
-                        CheckInPhase.RUNNING -> Unit
+                        // Undo is quiet now: the small link for a few seconds, then today's beat on the ring.
+                        CheckInPhase.SETTLED, CheckInPhase.RUNNING -> Unit
                     }
                 },
                 modifier = Modifier
@@ -594,7 +751,7 @@ fun OrbitScreen(
             )
         }
 
-        val chipAt = Offset(geo.cx + 52f * u, (headerTop + 48f + (if (cueShown) 20f else 0f) + 19f) * density)
+        val chipAt = Offset(geo.cx + 52f * u, (headerTop + 48f + lineH + 19f) * density)
         lubDubSlot?.let { slot -> app.heartbeat.habit.ui.moments.LubDubLayer(geo, slot, chipAt, onDone = { lubDubSlot = null }) }
         app.heartbeat.habit.ui.moments.MidnightChip(midnight, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
         if (cprEvent != null) {
@@ -614,7 +771,7 @@ fun OrbitScreen(
             hostState = snackbar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = (20f + buttonHeight + 12f).dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = (6f + linkH + buttonHeight + 12f).dp),
         ) { data ->
             Snackbar(snackbarData = data, containerColor = Accent.surface, contentColor = Accent.text, actionColor = Accent.accent)
         }
@@ -631,11 +788,17 @@ fun OrbitScreen(
                 stitched = date in state.stitched,
                 ashed = date in state.ashed,
                 onFix = { withUndo("Beat added", { actions.onFixDay(date) }, { actions.onUndoFix(date) }) },
+                onRemoveToday = { undoToday() },
+                small = state.smallToday,
                 onDismiss = { noteDay = null },
             )
         } else {
             noteDay = null
         }
+    }
+    val week = state.week
+    if (week != null && wake.value >= 1f && phase != CheckInPhase.RUNNING && noteDay == null && cprEvent == null) {
+        WeekLookSheet(week = week, onDismiss = actions.onWeekSeen)
     }
     if (showHeart) {
         YourHeartSheet(label = state.label, cpr = state.cprHeld, onDismiss = { showHeart = false })
@@ -696,6 +859,11 @@ internal fun HeartBadge(label: HeartLabel, cpr: Int, onClick: () -> Unit, modifi
             Box(Modifier.size(6.dp).clip(CircleShape).background(Accent.accent))
         }
     }
+}
+
+private fun smallText(smallest: String?): String {
+    val what = smallest?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
+    return if (what == null) "Small still counts. Your run carries on." else "Small still counts. $what is logged, and your run carries on."
 }
 
 private suspend fun lubDub(haptic: HapticFeedback) {
