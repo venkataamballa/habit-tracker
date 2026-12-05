@@ -65,4 +65,8 @@ data class OrbitUiState(
     val smallToday: Boolean = false,
     /** The weekly look-back, on the days it is due and not yet seen. */
     val week: app.heartbeat.core.WeekLook? = null,
+    /** "Rest today" was chosen: today is paused (not a miss) unless it gets logged after all. */
+    val restToday: Boolean = false,
+    /** Rest / paused days in a row right before today; after 3 the one-tap rest points to Pause instead. */
+    val restBefore: Int = 0,
 )

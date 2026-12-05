@@ -115,6 +115,8 @@ class OrbitActions(
     val onCprEventDone: () -> Unit = {},
     val onSeen: (String) -> Unit = {},
     val onFeel: (String) -> Unit = {},
+    val onRestToday: () -> Unit = {},
+    val onEndRest: () -> Unit = {},
     val onWelcomeShown: () -> Unit = {},
     val onWeekSeen: () -> Unit = {},
 )
@@ -338,6 +340,7 @@ fun OrbitScreen(
         landed && streakNow >= 7 -> "Strong rhythm · $streakNow in a row"
         landed -> "Back in rhythm · $streakNow in a row"
         phase == CheckInPhase.RUNNING -> " "
+        state.restToday -> "Resting today"
         state.totalBeats == 0 -> "Your first beat is waiting"
         state.ritual == Ritual.PACEMAKER -> "Finding its rhythm · tap along"
         state.gap > 0 -> "Everyone misses days. One beat brings it back"
@@ -790,6 +793,13 @@ fun OrbitScreen(
                 ashed = date in state.ashed,
                 onFix = { withUndo("Beat added", { actions.onFixDay(date) }, { actions.onUndoFix(date) }) },
                 onRemoveToday = { undoToday() },
+                resting = state.restToday,
+                canRest = state.restBefore < 3,
+                onRest = actions.onRestToday,
+                onDidAfterAll = {
+                    actions.onEndRest()
+                    if (state.ritual == null) play(log = true, source = "tap")
+                },
                 small = state.smallToday,
                 onDismiss = { noteDay = null },
             )

@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
 fun orbitState(h: HomeState): OrbitUiState {
     val r = h.report
     val epoch = h.today.toEpochDay()
+    val resting = h.today in h.prefs.paused && !r.todayLogged
+    val restBefore = r.days.dropLast(1).takeLastWhile { it.kind == app.heartbeat.core.DayKind.PAUSED }.size
     val devOn = DevOverrides.reducedMotion || DevOverrides.slowMotion || DevOverrides.showSeed
     return OrbitUiState(
         habitName = h.habit.name,
@@ -136,7 +138,14 @@ fun orbitState(h: HomeState): OrbitUiState {
             }
         },
         dayNumber = r.dayNumber,
-        todayLine = TodayLine.line(r.dayNumber, h.habit.cue, h.habit.smallest, h.habit.why, AppClock.now().hour, r.todayLogged),
+        todayLine = when {
+            r.todayLogged -> TodayLine.line(r.dayNumber, h.habit.cue, h.habit.smallest, h.habit.why, AppClock.now().hour, true)
+            resting -> "Rest today. Your heart is waiting."
+            restBefore > 0 -> "Feeling better? Log today, or tap today on the ring to rest one more day."
+            else -> TodayLine.line(r.dayNumber, h.habit.cue, h.habit.smallest, h.habit.why, AppClock.now().hour, false)
+        },
+        restToday = resting,
+        restBefore = restBefore,
         warmth = TodayLine.warmth(r.dayNumber),
         welcomeDue = h.ring.isNotEmpty() && !r.todayLogged && "welcome:$epoch" !in h.prefs.shown,
         feelToday = h.prefs.feels[h.today],
@@ -205,6 +214,8 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                     onCprEventDone = viewModel::cprEventDone,
                                     onSeen = viewModel::markSeen,
                                     onFeel = viewModel::setFeel,
+                                    onRestToday = { viewModel.pause(1) },
+                                    onEndRest = viewModel::endPause,
                                     onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },
                                     onWeekSeen = { viewModel.markShown("week:${home.today.toEpochDay()}") },
                                 ),

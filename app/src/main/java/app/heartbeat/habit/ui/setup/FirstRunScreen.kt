@@ -81,7 +81,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
     }
 
     var step by rememberSaveable { mutableStateOf(0) }
-    androidx.activity.compose.BackHandler(enabled = step > 0) { step-- }
+    androidx.activity.compose.BackHandler(enabled = step > 0) { step = (step - 1).coerceAtLeast(0) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
         // Where you are: five small dots, and Back from the second question on.
@@ -91,7 +91,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                     "Back",
                     color = Accent.textSecondary,
                     fontSize = 14.sp,
-                    modifier = Modifier.width(64.dp).clickable(role = Role.Button) { step-- }.padding(vertical = 8.dp),
+                    modifier = Modifier.width(64.dp).clickable(role = Role.Button) { step = (step - 1).coerceAtLeast(0) }.padding(vertical = 8.dp),
                 )
             } else {
                 Spacer(Modifier.width(64.dp))
@@ -182,7 +182,13 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
         AccentButton(
             text = if (last) "Start" else "Next",
             enabled = name.isNotBlank(),
-            onClick = { if (last) gate.request(reminder) else step++ },
+            onClick = {
+                if (last) {
+                    gate.request(reminder)
+                } else {
+                    step = step + 1
+                }
+            },
         )
         // Questions two to four can be skipped; the space is kept so the button does not jump.
         val skippable = step in 1..3 && !answered
@@ -192,7 +198,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                 color = Accent.textSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { step++ }.padding(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { step = (step + 1).coerceAtMost(STEPS - 1) }.padding(vertical = 12.dp),
             )
         } else {
             Spacer(Modifier.height(44.dp))

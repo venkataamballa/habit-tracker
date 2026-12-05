@@ -88,12 +88,16 @@ internal fun DayNoteSheet(
     onFix: () -> Unit,
     onRemoveToday: (() -> Unit)? = null,
     small: Boolean = false,
+    resting: Boolean = false,
+    canRest: Boolean = true,
+    onRest: (() -> Unit)? = null,
+    onDidAfterAll: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val (title, body) = when {
-        day.date == today -> "Today" to if (todayLogged && small) "Today's beat is logged as the small version. It counts like any other beat." else if (todayLogged) "Today's beat is logged." else "Today's beat is waiting."
+        day.date == today -> "Today" to if (todayLogged && small) "Today's beat is logged as the small version. It counts like any other beat." else if (todayLogged) "Today's beat is logged." else if (resting) "Resting today. It is not a miss, and your run is kept." else "Today's beat is waiting."
         day.kind == DayKind.BEAT && day.fixedLater -> fixDayLabel(day.date) to "Logged later. It counts like any other beat (${day.streakPosition} in a row)."
         day.kind == DayKind.BEAT -> fixDayLabel(day.date) to "Logged on this day, beat ${day.streakPosition} of its streak."
         day.kind == DayKind.REVIVED && mark == "kintsugi" -> fixDayLabel(day.date) to "Saved by CPR (Kintsugi). The gold marks the mend."
@@ -125,6 +129,39 @@ internal fun DayNoteSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = Accent.accent, contentColor = Accent.onAccent),
                     modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp),
                 ) { Text("I did it · fix this day", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            if (onRest != null && day.date == today && !todayLogged) {
+                // Rest today: one tap, no reason asked. After three in a row, Pause is the better tool.
+                val label = when {
+                    resting -> "I did it after all"
+                    canRest -> "Not feeling well? Rest today"
+                    else -> null
+                }
+                if (label == null) {
+                    Text(
+                        "You have rested three days in a row. For a longer break, use Pause in Settings.",
+                        color = Accent.textSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                } else {
+                    Text(
+                        label,
+                        color = if (resting) Accent.accent else Accent.textSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .padding(top = 16.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) {
+                                scope.launch { sheetState.hide() }.invokeOnCompletion {
+                                    if (resting) onDidAfterAll() else onRest()
+                                    onDismiss()
+                                }
+                            }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                    )
+                }
             }
             if (onRemoveToday != null && day.date == today && todayLogged) {
                 // The quiet way to undo once the short Undo has gone.
