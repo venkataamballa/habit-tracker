@@ -3,6 +3,7 @@
 
     <!-- Permissions (reminder / widget developers add theirs here). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".HeartbeatApp"
@@ -25,6 +26,16 @@
         <receiver
             android:name=".reminder.LogTodayReceiver"
             android:exported="false" />
+
+        <!-- The on-time reminder alarm; also puts the alarm back after a reboot or an app update. -->
+        <receiver
+            android:name=".reminder.ReminderAlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Widget receiver goes here. -->
         <receiver

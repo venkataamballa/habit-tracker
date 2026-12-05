@@ -115,6 +115,7 @@ class OrbitActions(
     val onCprEventDone: () -> Unit = {},
     val onSeen: (String) -> Unit = {},
     val onFeel: (String) -> Unit = {},
+    val onFeelAsked: () -> Unit = {},
     val onRestToday: () -> Unit = {},
     val onEndRest: () -> Unit = {},
     val onWelcomeShown: () -> Unit = {},
@@ -222,7 +223,12 @@ fun OrbitScreen(
             }
             if (log) {
                 undoOffer = true
-                if (source == BeatLog.SOURCE_SMALL) momentText = smallText(state.smallest) else feelAsk = state.feelToday == null
+                if (source == BeatLog.SOURCE_SMALL) {
+                    momentText = smallText(state.smallest)
+                } else if (state.feelToday == null && state.feelDue) {
+                    feelAsk = true
+                    actions.onFeelAsked()
+                }
             }
             return
         }
@@ -252,7 +258,10 @@ fun OrbitScreen(
                     else -> null
                 }
                 undoOffer = true
-                if (source != BeatLog.SOURCE_SMALL) feelAsk = s.feelToday == null
+                if (source != BeatLog.SOURCE_SMALL && s.feelToday == null && s.feelDue) {
+                    feelAsk = true
+                    actions.onFeelAsked()
+                }
                 if ("card:orbit" !in seen) actions.onSeen("card:orbit")
             }
         }
@@ -310,12 +319,6 @@ fun OrbitScreen(
         if (momentText != null) {
             delay(5_000)
             momentText = null
-        }
-    }
-    LaunchedEffect(undoOffer) {
-        if (undoOffer) {
-            delay(5_500)
-            undoOffer = false
         }
     }
     // The feel question waits for any moment card to go, then stays a few seconds; ignoring it records nothing.
@@ -708,10 +711,11 @@ fun OrbitScreen(
 
         // ---- one quiet link under the button ----
         val smallOffer = phase == CheckInPhase.IDLE && !state.todayLogged && state.ritual == null && !state.smallest.isNullOrBlank() && !notStarted
-        val showUndo = undoOffer && state.todayLogged && phase != CheckInPhase.IDLE
+        // Undo stays in this one place for the rest of the day (decided 2026-12-05): quiet, but always findable.
+        val showUndo = state.todayLogged && phase == CheckInPhase.SETTLED
         if (smallOffer || showUndo) {
             Text(
-                text = if (showUndo) "Undo" else "I did the small version",
+                text = if (showUndo) "Undo today’s beat" else "I did the small version",
                 color = Accent.textSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -792,7 +796,6 @@ fun OrbitScreen(
                 stitched = date in state.stitched,
                 ashed = date in state.ashed,
                 onFix = { withUndo("Beat added", { actions.onFixDay(date) }, { actions.onUndoFix(date) }) },
-                onRemoveToday = { undoToday() },
                 resting = state.restToday,
                 canRest = state.restBefore < 3,
                 onRest = actions.onRestToday,

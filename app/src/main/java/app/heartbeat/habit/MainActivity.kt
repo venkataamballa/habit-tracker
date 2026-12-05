@@ -90,6 +90,15 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Maps the view model's home state onto what Orbit draws. */
+/** Asked on [FEEL_ASK] days: at most twice in any 7 days and not two days running; always on the day after a miss. */
+internal fun feelDue(shown: Set<String>, epoch: Long, gap: Int): Boolean {
+    if (gap > 0) return true
+    val asked = shown.mapNotNull { it.removePrefix(FEEL_ASK).takeIf { rest -> rest != it }?.toLongOrNull() }.filter { it in (epoch - 6) until epoch }
+    return asked.size < 2 && (epoch - 1) !in asked
+}
+
+internal const val FEEL_ASK = "feelask:"
+
 fun orbitState(h: HomeState): OrbitUiState {
     val r = h.report
     val epoch = h.today.toEpochDay()
@@ -145,6 +154,7 @@ fun orbitState(h: HomeState): OrbitUiState {
             else -> TodayLine.line(r.dayNumber, h.habit.cue, h.habit.smallest, h.habit.why, AppClock.now().hour, false)
         },
         restToday = resting,
+        feelDue = feelDue(h.prefs.shown, epoch, r.gap),
         restBefore = restBefore,
         warmth = TodayLine.warmth(r.dayNumber),
         welcomeDue = h.ring.isNotEmpty() && !r.todayLogged && "welcome:$epoch" !in h.prefs.shown,
@@ -214,6 +224,7 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                     onCprEventDone = viewModel::cprEventDone,
                                     onSeen = viewModel::markSeen,
                                     onFeel = viewModel::setFeel,
+                                    onFeelAsked = { viewModel.markShown(FEEL_ASK + home.today.toEpochDay()) },
                                     onRestToday = { viewModel.pause(1) },
                                     onEndRest = viewModel::endPause,
                                     onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },

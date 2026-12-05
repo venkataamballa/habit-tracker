@@ -69,4 +69,6 @@ data class OrbitUiState(
     val restToday: Boolean = false,
     /** Rest / paused days in a row right before today; after 3 the one-tap rest points to Pause instead. */
     val restBefore: Int = 0,
+    /** The feel question may be asked today: at most twice a week, never two days running, plus the day after a miss. */
+    val feelDue: Boolean = true,
 )

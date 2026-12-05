@@ -18,6 +18,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -115,6 +116,7 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
             OptionalField("On a hard day, the least that counts is…", "e.g. one page", smallest) { smallest = it }
             OptionalField("Why this matters", "Optional", why) { why = it }
             Spacer(Modifier.height(8.dp))
+            RowCard {
             ReminderRow(
                 time = reminder,
                 lastTime = lastReminder,
@@ -122,30 +124,37 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
                 onChange = { reminder = it },
                 notificationsOff = gate.blocked(reminder),
             )
+                TestReminderRow(habit)
+            }
             Spacer(Modifier.height(12.dp))
             AccentButton(text = "Save", enabled = changed && name.isNotBlank(), onClick = { gate.request(reminder) })
 
             Spacer(Modifier.height(28.dp))
-            SettingRow(label = "How long", value = HabitLength.title(habit.lengthDays), onClick = { showLength = true })
-            Caption(home.report.dayLine + if (home.report.effectiveLength != null && home.report.effectiveLength != habit.lengthDays) " (paused days move the end back)" else "")
-
-            Spacer(Modifier.height(12.dp))
-            SettingRow(label = "Day ends at", value = dayEndsLabel(home.prefs.dayEndsHour), onClick = { showDayEnds = true })
-            Caption(if (home.prefs.dayEndsHour == 0) "A new day starts at midnight." else "A beat logged before ${dayEndsLabel(home.prefs.dayEndsHour)} still counts for the evening before.")
-
-            Spacer(Modifier.height(28.dp))
-            SettingRow(label = "Appearance", value = appearanceLabel(home.prefs.palette, home.prefs.mode), onClick = actions.onOpenAppearance)
-            BeatStrength(initial = home.prefs.beatScale, onChange = actions.onBeatScaleChange)
-            Spacer(Modifier.height(4.dp))
-            AddWidgetRow()
+            RowCard {
+                SettingRow(label = "How long", value = HabitLength.title(habit.lengthDays), onClick = { showLength = true }, order = 2)
+                Caption(home.report.dayLine + if (home.report.effectiveLength != null && home.report.effectiveLength != habit.lengthDays) " (paused days move the end back)" else "", Modifier.padding(start = 4.dp, bottom = 10.dp))
+                SettingRow(label = "Day ends at", value = dayEndsLabel(home.prefs.dayEndsHour), onClick = { showDayEnds = true }, order = 3)
+                Caption(if (home.prefs.dayEndsHour == 0) "A new day starts at midnight." else "A beat logged before ${dayEndsLabel(home.prefs.dayEndsHour)} still counts for the evening before.", Modifier.padding(start = 4.dp, bottom = 10.dp))
+            }
 
             Spacer(Modifier.height(20.dp))
-            SettingRow(
-                label = "Revivals",
-                value = if (home.prefs.ritualsOn) "On" else "Off",
-                onClick = actions.onOpenComeback,
-            )
-            Caption("Revivals, CPR moment, tap instead of hold, paused days.")
+            RowCard {
+                SettingRow(label = "Appearance", value = appearanceLabel(home.prefs.palette, home.prefs.mode), onClick = actions.onOpenAppearance, order = 4)
+                BeatStrength(initial = home.prefs.beatScale, onChange = actions.onBeatScaleChange)
+                Spacer(Modifier.height(4.dp))
+                AddWidgetRow()
+            }
+
+            Spacer(Modifier.height(20.dp))
+            RowCard {
+                SettingRow(
+                    label = "Revivals",
+                    value = if (home.prefs.ritualsOn) "On" else "Off",
+                    onClick = actions.onOpenComeback,
+                    order = 6,
+                )
+                Caption("Revivals, CPR moment, tap instead of hold, paused days.", Modifier.padding(start = 4.dp, bottom = 10.dp))
+            }
 
             Spacer(Modifier.height(32.dp))
             Text("Start over", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -301,8 +310,41 @@ private fun AddWidgetRow() {
         label = "Add widget to home screen",
         value = if (placed) "Added" else "",
         onClick = { if (!WidgetPinning.requestPin(context)) showManual = true },
+        order = 5,
     )
     if (showManual) {
         Caption("Long-press your home screen → Widgets → Heartbeat", Modifier.padding(horizontal = 4.dp))
     }
+}
+
+/** "Send a test reminder": posts the real reminder now, so it can be checked in a few seconds. */
+@Composable
+private fun TestReminderRow(habit: Habit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var result by remember { mutableStateOf<String?>(null) }
+    SettingRow(
+        label = "Send a test reminder",
+        value = "",
+        order = 1,
+        onClick = {
+            val app = context.applicationContext
+            val allowed = androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled() &&
+                (android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            if (!allowed) {
+                result = "Notifications are off for Heartbeat. Turn them on in your phone's Settings, then try again."
+            } else {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        app.heartbeat.habit.reminder.ReminderRun.remindIfDue(app, habit, force = true)
+                        result = "Sent. Pull down your notifications to see it."
+                    } catch (e: Exception) {
+                        result = "Could not send it: ${e.message ?: "unknown error"}"
+                    }
+                }
+            }
+        },
+    )
+    result?.let { Caption(it, Modifier.padding(start = 4.dp, bottom = 10.dp)) }
+    Caption("The daily reminder stays quiet on days you have already logged.", Modifier.padding(start = 4.dp, bottom = 10.dp))
 }

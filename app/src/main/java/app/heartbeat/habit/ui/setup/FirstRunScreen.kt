@@ -1,6 +1,7 @@
 package app.heartbeat.habit.ui.setup
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,18 +155,26 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                         title = "Ready when you are",
                         use = "These are already set. Change them only if you want to.",
                     )
-                    Group {
+                    Text("How long", color = Accent.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val presets = listOf(21, 66, 90)
+                        for (d in presets) LengthChip("$d days", selected = length == d) { length = d }
+                        val other = length !in presets
+                        LengthChip(if (other) HabitLength.title(length) else "More", selected = other) { showLength = true }
+                    }
+                    Example("66 days is about how long a habit takes to stick for many people. It is different for everyone, and you can change it later.")
+                    Spacer(Modifier.height(18.dp))
+                    RowCard {
                         SettingRow(label = "Starts", value = SetupDates.label(start, today), onClick = { showDate = true })
-                        SettingRow(label = "How long", value = HabitLength.title(length), onClick = { showLength = true })
                         ReminderRow(
                             time = reminder,
                             lastTime = lastReminder,
                             onPick = { showTime = true },
                             onChange = { reminder = it },
                             notificationsOff = gate.blocked(reminder),
+                            order = 1,
                         )
                     }
-                    Example("66 days is about how long a habit takes to stick for many people. It is different for everyone, and you can change it later.")
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -247,6 +256,22 @@ private const val STEPS = 5
 private fun Question(title: String, use: String) {
     Text(title, color = Accent.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
     Text(use, color = Accent.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+}
+
+@Composable
+private fun LengthChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Accent.onAccent else Accent.text,
+        fontSize = 14.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) Accent.accent else Accent.surface)
+            .then(if (selected) Modifier else Modifier.border(1.dp, Accent.lineStrong, CircleShape))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
 }
 
 @Composable

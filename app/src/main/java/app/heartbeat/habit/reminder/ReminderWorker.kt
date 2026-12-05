@@ -32,30 +32,7 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             val habit = repo.habit.first() ?: return Result.success() // no habit: nothing to remind, chain ends
             time = habit.reminderTime ?: return Result.success() // reminder turned off: chain ends
 
-            ServiceLocator.prefs(context).current() // loads "Day ends at" before asking what today is
-            val today = AppClock.today()
-            if (!today.isBefore(habit.startDate) && !repo.isLogged(today)) {
-                // Copy follows the heart; after 3+ missed days only on gap days 3, 7, 14 and 30; reminders
-                // fade as the habit-strength score rises (dev guide "Notifications and widgets").
-                val prefs = ServiceLocator.prefs(context).current()
-                val report = HeartEngine.report(
-                    HeartFacts(
-                        start = habit.startDate,
-                        logs = repo.logs.first(),
-                        today = today,
-                        revived = prefs.revived.keys,
-                        paused = prefs.paused,
-                        heartStart = habit.heartStart,
-                        lengthDays = habit.lengthDays,
-                    ),
-                )
-                val latest = repo.checks.first().maxByOrNull { it.date }?.score
-                val paused = today in prefs.paused
-                if (!paused && ReminderPlan.remindOnGapDay(report.gap) && (report.gap > 0 || Automaticity.reminderToday(latest, report.dayNumber))) {
-                    val (title, text) = ReminderPlan.copy(habit.name, report.label, habit.cue, habit.smallest, report.gap)
-                    ReminderNotifications.show(context, habit.name, title, text)
-                }
-            }
+            ReminderRun.remindIfDue(context, habit)
             // Good moment to bring the widget's "today" up to date as well.
             try {
                 refreshWidgets(context)
@@ -83,5 +60,51 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
     private companion object {
         const val TAG = "ReminderWorker"
+    }
+}
+
+/** What a reminder run does, shared by the on-time alarm and the WorkManager backup. */
+internal object ReminderRun {
+    /** Runs the reminder for now. Returns the habit's reminder time (null = no habit or reminder off). */
+    suspend fun fire(context: Context): LocalTime? {
+        val habit = ServiceLocator.repository(context).habit.first() ?: return null
+        val time = habit.reminderTime ?: return null
+        remindIfDue(context, habit)
+        return time
+    }
+
+    /**
+     * Posts the reminder unless today is logged, paused, already reminded, or a day the rules skip.
+     * Copy follows the heart; after 3+ missed days only on gap days 3, 7, 14 and 30; reminders fade as the
+     * habit-strength score rises (dev guide "Notifications and widgets").
+     */
+    suspend fun remindIfDue(context: Context, habit: app.heartbeat.habit.data.Habit, force: Boolean = false): Boolean {
+        val repo = ServiceLocator.repository(context)
+        val store = ServiceLocator.prefs(context)
+        val prefs = store.current() // also loads "Day ends at" before asking what today is
+        val today = AppClock.today()
+        val key = "reminded:${today.toEpochDay()}"
+        if (!force) {
+            if (today.isBefore(habit.startDate) || repo.isLogged(today) || key in prefs.shown) return false
+        }
+        val report = HeartEngine.report(
+            HeartFacts(
+                start = habit.startDate,
+                logs = repo.logs.first(),
+                today = today,
+                revived = prefs.revived.keys,
+                paused = prefs.paused,
+                heartStart = habit.heartStart,
+                lengthDays = habit.lengthDays,
+            ),
+        )
+        val latest = repo.checks.first().maxByOrNull { it.date }?.score
+        val paused = today in prefs.paused
+        val due = !paused && ReminderPlan.remindOnGapDay(report.gap) && (report.gap > 0 || Automaticity.reminderToday(latest, report.dayNumber))
+        if (!due && !force) return false
+        val (title, text) = ReminderPlan.copy(habit.name, report.label, habit.cue, habit.smallest, report.gap)
+        ReminderNotifications.show(context, habit.name, title, text)
+        if (!force) store.update { it.copy(shown = it.shown + key) }
+        return true
     }
 }

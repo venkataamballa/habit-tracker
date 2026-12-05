@@ -140,8 +140,8 @@ class FlowTest {
         pump(600)
         shot("flow-16-small-logged")
         // The quiet Undo is there for a few seconds and takes the beat back.
-        waitFor("undo link") { has("Undo") }
-        tapText("Undo")
+        waitFor("undo link") { has("Undo today’s beat") }
+        tapText("Undo today’s beat")
         waitFor("beat removed") { logs().none { it.date == today } }
         // A full beat asks how it felt; one tap is stored and nothing needs confirming.
         tapLog("Log today's beat")
