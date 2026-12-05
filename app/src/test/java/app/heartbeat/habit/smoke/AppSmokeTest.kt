@@ -153,7 +153,7 @@ class AppSmokeTest {
                 "bars" to WidgetRenderer.bars(k.takeLast(7), letters, 600, pal),
                 "thread" to WidgetRenderer.thread(k.takeLast(7), letters, 900, pal),
             ).forEach { (name, art) ->
-                assertTrue(art.width > 0 && art.height > 0)
+                org.junit.Assert.assertTrue(art.width > 0 && art.height > 0)
                 File(dir, "widget-$name-${pal.key}-${if (pal.isLight) "light" else "dark"}.png").outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             File(dir, "widget-art-${pal.key}-${if (pal.isLight) "light" else "dark"}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
