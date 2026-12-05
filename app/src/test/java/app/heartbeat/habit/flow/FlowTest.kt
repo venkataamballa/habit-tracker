@@ -388,7 +388,12 @@ class FlowTest {
             Thread.sleep(10)
         }
         shot("FAILED-" + what.replace(Regex("[^A-Za-z0-9]+"), "-"))
-        throw AssertionError("Timed out waiting for: $what")
+        val onScreen = runCatching {
+            compose.onAllNodes(SemanticsMatcher("any text") { SemanticsProperties.Text in it.config })
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                .flatMap { n -> n.config[SemanticsProperties.Text].map { it.text } }
+        }.getOrDefault(emptyList())
+        throw AssertionError("Timed out waiting for: $what. On screen: $onScreen")
     }
 
     private fun shot(name: String) {
