@@ -117,12 +117,14 @@ class OrbitGeometryTest {
     @Test fun spikePeakIsRadiusPlusScaledAmplitude() {
         val g = geo(ring("GGGGGGGGG"))
         g.beats.forEach { b ->
-            val expected = r + a * b.day.height
+            val expected = r + a * OrbitGeometry.visualHeight(b.day.height)
             assertEquals(expected, maxRadius(b.line), 1e-2f)
             assertEquals(expected, dist(b.peak.x, b.peak.y), 1e-2f)
             assertEquals((b.slot + 0.5) * slot, angle(b.peak.x, b.peak.y), 1e-4)
         }
-        assertEquals(r + a * 0.35f, maxRadius(g.beats[0].line), 1e-2f)
+        assertEquals(r + a * OrbitGeometry.visualHeight(0.35f), maxRadius(g.beats[0].line), 1e-2f)
+        // The first beat of a streak is clearly a beat (more than half the full spike), growth still visible.
+        assertTrue(OrbitGeometry.visualHeight(0.35f) > 0.6f && OrbitGeometry.visualHeight(0.35f) < OrbitGeometry.visualHeight(0.5f))
         assertEquals(r + a, maxRadius(g.beats[8].line), 1e-2f)
         // Today (pending) projects the 10th beat: full height.
         assertEquals(10, g.today!!.streakPosition)
@@ -192,7 +194,7 @@ class OrbitGeometryTest {
         val m = g.milestones.single()
         assertEquals(7, m.value)
         assertEquals(6, m.slot)
-        assertTrue(dist(m.at.x, m.at.y) > r + a * g.beats[6].day.height)
+        assertTrue(dist(m.at.x, m.at.y) > r + a * OrbitGeometry.visualHeight(g.beats[6].day.height))
         assertEquals(1, g.fixedDots.size)
         val d = g.fixedDots.single()
         assertEquals(2, d.slot)
@@ -216,7 +218,7 @@ class OrbitGeometryTest {
         val peakLocal = (0 until t.localBeat.count).maxBy { t.localBeat.y(it) }
         assertEquals(cx, t.localBeat.x(peakLocal), 1e-3f)
         assertEquals(cx, t.landingPivot.x, 0f)
-        assertEquals(r + a * t.height, dist(t.peak.x, t.peak.y), 1e-2f)
+        assertEquals(r + a * OrbitGeometry.visualHeight(t.height), dist(t.peak.x, t.peak.y), 1e-2f)
     }
 
     @Test fun slotAtHitsGenerouslyAndOnlyRealSlots() {
@@ -389,5 +391,59 @@ class OrbitGeometryTest {
         assertEquals(29, g.upcomingDots.size) // the track stays
         assertNull(geo(emptyList()).resting)
         assertTrue(geo(emptyList()).upcoming.isEmpty)
+    }
+
+    // ---- the heart: revived days and flatline ----
+
+    /** 7 beats earn a CPR; day 7 is missed and revived; [rest] follows; today pending unless [todayLogged]. */
+    private fun revivedRing(rest: String = "", todayLogged: Boolean = false): List<Day> {
+        val pattern = "GGGGGGGR$rest"
+        val logs = ArrayList<BeatLog>()
+        pattern.forEachIndexed { i, c -> if (c == 'G') logs += BeatLog(start.plusDays(i.toLong())) }
+        val today = start.plusDays(pattern.length.toLong())
+        if (todayLogged) logs += BeatLog(today)
+        return Heartbeat.ring(Heartbeat.days(start, logs, today, revived = setOf(start.plusDays(7))))
+    }
+
+    @Test fun revivedDayIsASmallBeatOnAContinuousLine() {
+        val days = revivedRing("G")
+        assertEquals(DayKind.REVIVED, days[7].kind)
+        val g = geo(days)
+        assertTrue(g.beats.none { it.slot == 7 })
+        assertTrue(g.skipped.isEmpty())
+        val rv = g.revived.single()
+        assertEquals(7, rv.slot)
+        assertEquals(r + a * OrbitGeometry.visualHeight(Heartbeat.REVIVED_HEIGHT), maxRadius(rv.line), 1e-2f)
+        assertEquals(r + a * OrbitGeometry.visualHeight(Heartbeat.REVIVED_HEIGHT), dist(rv.peak.x, rv.peak.y), 1e-2f)
+        // No gap in the history line: one visible range covers it all.
+        assertEquals(listOf(FracRange(0f, 1f)), g.historyVisible)
+        assertTrue(rv.startFraction > 0f && rv.endFraction > rv.startFraction)
+        // The shock mark sits just beyond the peak.
+        val m = g.shockMarks.single()
+        assertEquals(7, m.slot)
+        assertTrue(dist(m.at.x, m.at.y) > dist(rv.peak.x, rv.peak.y))
+    }
+
+    @Test fun revivedDayBridgesTodaysProjectedBeat() {
+        // Directly after a revived day, and one beat later: projection matches the beat after logging.
+        for (rest in listOf("", "G", "GG")) {
+            val g = geo(revivedRing(rest))
+            val after = revivedRing(rest, todayLogged = true).last()
+            assertEquals(after.streakPosition, g.today!!.streakPosition)
+            assertEquals(after.height, g.today!!.height, 0f)
+        }
+        assertEquals(8, geo(revivedRing()).today!!.streakPosition)
+    }
+
+    @Test fun flatlineLeadRunsFromYesterdaysMissIntoTodaysSlot() {
+        val g = geo(ring("GGR"))
+        val fl = g.flatlineLead!!
+        assertEquals((2 + 0.27) * slot, angle(fl.x(0), fl.y(0)), 1e-4)
+        assertEquals((3 + 0.1) * slot, angle(fl.x(fl.count - 1), fl.y(fl.count - 1)), 1e-4)
+        for (i in 0 until fl.count) assertEquals(r, dist(fl.x(i), fl.y(i)), 1e-3f)
+        assertNull(geo(ring("GGR", todayLogged = true)).flatlineLead)
+        assertNull(geo(ring("GRG")).flatlineLead)
+        assertNull(geo(ring("")).flatlineLead)
+        assertNull(geo(revivedRing()).flatlineLead) // revived yesterday: waiting, not flatlined
     }
 }

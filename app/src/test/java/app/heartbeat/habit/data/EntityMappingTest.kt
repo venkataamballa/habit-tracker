@@ -28,6 +28,8 @@ class EntityMappingTest {
     @Test
     fun beatLogMapping() {
         val d = LocalDate.of(2026, 2, 3)
-        assertEquals(BeatLog(d, fixedLater = true), BeatLogEntity(d.toEpochDay(), true).toBeatLog())
+        assertEquals(BeatLog(d, fixedLater = true, source = "backfill"), BeatLogEntity(d.toEpochDay(), true, "backfill").toBeatLog())
+        // Version-1 rows have no source: they read back as a plain tap.
+        assertEquals(BeatLog(d, fixedLater = false), BeatLogEntity(d.toEpochDay(), false).toBeatLog())
     }
 }

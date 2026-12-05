@@ -26,13 +26,17 @@ class RoomHabitRepository(
         .map { rows -> rows.map { it.toBeatLog() } }
         .distinctUntilChanged()
 
+    override val checks: Flow<List<AutomaticityCheck>> = dao.checks()
+        .map { rows -> rows.map { AutomaticityCheck(TimeCodec.fromEpochDay(it.date), listOf(it.a1, it.a2, it.a3, it.a4)) } }
+        .distinctUntilChanged()
+
     override suspend fun saveHabit(habit: Habit) {
         dao.upsertHabit(habit.toEntity())
         changed()
     }
 
-    override suspend fun log(date: LocalDate, fixedLater: Boolean) {
-        val row = dao.insertLog(BeatLogEntity(TimeCodec.toEpochDay(date), fixedLater))
+    override suspend fun log(date: LocalDate, fixedLater: Boolean, source: String) {
+        val row = dao.insertLog(BeatLogEntity(TimeCodec.toEpochDay(date), fixedLater, source))
         if (row != -1L) changed()
     }
 
@@ -45,7 +49,28 @@ class RoomHabitRepository(
         changed()
     }
 
+    override suspend fun deleteAll() {
+        dao.deleteEverything()
+        changed()
+    }
+
+    override suspend fun setHeartStart(date: LocalDate?) {
+        dao.setHeartStart(date?.let(TimeCodec::toEpochDay))
+        changed()
+    }
+
+    override suspend fun addCheck(check: AutomaticityCheck) {
+        val a = check.answers
+        dao.upsertCheck(AutomaticityEntity(TimeCodec.toEpochDay(check.date), a[0], a[1], a[2], a[3]))
+    }
+
     override suspend fun isLogged(date: LocalDate): Boolean = dao.isLogged(TimeCodec.toEpochDay(date))
+
+    override suspend fun replaceLogs(logs: List<BeatLog>) {
+        dao.deleteAllLogs()
+        for (l in logs) dao.insertLog(BeatLogEntity(TimeCodec.toEpochDay(l.date), l.fixedLater, l.source))
+        changed()
+    }
 
     private fun changed() = ServiceLocator.onDataChanged(appContext)
 }
@@ -54,6 +79,11 @@ internal fun HabitEntity.toHabit() = Habit(
     name = name,
     startDate = TimeCodec.fromEpochDay(startDate),
     reminderTime = reminderMinutes?.let(TimeCodec::fromMinutes),
+    cue = cue,
+    smallest = smallest,
+    why = why,
+    lengthDays = lengthDays,
+    heartStart = heartStart?.let(TimeCodec::fromEpochDay),
 )
 
 internal fun Habit.toEntity() = HabitEntity(
@@ -61,6 +91,11 @@ internal fun Habit.toEntity() = HabitEntity(
     name = name,
     startDate = TimeCodec.toEpochDay(startDate),
     reminderMinutes = reminderTime?.let(TimeCodec::toMinutes),
+    cue = cue?.trim()?.takeIf { it.isNotEmpty() },
+    smallest = smallest?.trim()?.takeIf { it.isNotEmpty() },
+    why = why?.trim()?.takeIf { it.isNotEmpty() },
+    lengthDays = lengthDays,
+    heartStart = heartStart?.let(TimeCodec::toEpochDay),
 )
 
-internal fun BeatLogEntity.toBeatLog() = BeatLog(TimeCodec.fromEpochDay(date), fixedLater)
+internal fun BeatLogEntity.toBeatLog() = BeatLog(TimeCodec.fromEpochDay(date), fixedLater, source ?: BeatLog.SOURCE_TAP)

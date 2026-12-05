@@ -10,7 +10,12 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,6 +103,7 @@ internal fun SettingRow(
     value: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    order: Int = 0,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -109,11 +115,62 @@ internal fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = Accent.textSecondary, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(value, color = Accent.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = Accent.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        TapArrow(order)
         if (trailing != null) {
             Row(Modifier.padding(start = 12.dp)) { trailing() }
         }
     }
+}
+
+/**
+ * The amber arrow that says "this row opens" (row style C, decided 2026-12-05). When the screen opens it
+ * gives one small lub-dub nudge, a moment later for each row down the list, then stays still.
+ */
+@Composable
+internal fun TapArrow(order: Int = 0) {
+    val context = LocalContext.current
+    val still = remember(context) {
+        try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        } catch (e: Exception) {
+            false
+        }
+    }
+    val nudge = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (still) return@LaunchedEffect
+        kotlinx.coroutines.delay(250L + 70L * order)
+        nudge.animateTo(1f, androidx.compose.animation.core.tween(170))
+        nudge.animateTo(0f, androidx.compose.animation.core.tween(160))
+        nudge.animateTo(0.6f, androidx.compose.animation.core.tween(150))
+        nudge.animateTo(0f, androidx.compose.animation.core.tween(180))
+    }
+    val color = Accent.accent
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .padding(start = 10.dp)
+            .size(width = 9.dp, height = 14.dp)
+            .graphicsLayer { translationX = nudge.value * 5.dp.toPx() },
+    ) {
+        val w = 2.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawLine(color, androidx.compose.ui.geometry.Offset(w, w), androidx.compose.ui.geometry.Offset(size.width - w, size.height / 2f), w, cap)
+        drawLine(color, androidx.compose.ui.geometry.Offset(size.width - w, size.height / 2f), androidx.compose.ui.geometry.Offset(w, size.height - w), w, cap)
+    }
+}
+
+/** One tidy card around a group of rows (and their captions). */
+@Composable
+internal fun RowCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Accent.surface)
+            .border(1.dp, Accent.line, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+    ) { content() }
 }
 
 /**
@@ -127,12 +184,14 @@ internal fun ReminderRow(
     onPick: () -> Unit,
     onChange: (LocalTime?) -> Unit,
     notificationsOff: Boolean = false,
+    order: Int = 0,
 ) {
     Column(Modifier.fillMaxWidth()) {
         SettingRow(
             label = "Daily reminder",
             value = if (time == null) "Off" else ReminderMath.formatTime(time),
             onClick = onPick,
+            order = order,
             trailing = {
                 Switch(
                     checked = time != null,

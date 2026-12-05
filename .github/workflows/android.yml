@@ -23,10 +23,17 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
+      # Robolectric downloads its Android runtime jar from Maven Central into ~/.m2 on every run; when Central
+      # rate-limits the runner (HTTP 429) every Robolectric test fails. Cache it so it is fetched once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-android-all-
       - name: Build, unit tests and lint
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug 2>&1 | tee build.log
+          ./gradlew --no-daemon --stacktrace :core:test :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin :app:lintDebug 2>&1 | tee build.log
       - name: Report build errors as annotations
         if: failure()
         run: |
@@ -50,7 +57,9 @@ jobs:
               t+=int(r.get("tests",0)); f+=int(r.get("failures",0))+int(r.get("errors",0)); s+=int(r.get("skipped",0))
               for tc in r.iter("testcase"):
                   for fe in list(tc.findall("failure"))+list(tc.findall("error")):
-                      fails.append(f"{tc.get('classname')}.{tc.get('name')}: {(fe.get('message') or '')[:300]}")
+                      body = (fe.text or "").splitlines()
+                      detail = [l.strip() for l in body if "Caused by" in l or "app.heartbeat" in l][:10]
+                      fails.append(f"{tc.get('classname')}.{tc.get('name')}: {(fe.get('message') or '')[:300]} || " + " | ".join(detail)[:1500])
           print(f"::notice title=Unit tests::{t} run, {f} failed, {s} skipped")
           for x in fails[:30]:
               print(f"::error title=Test failed::{x.replace('%','%25')}")
@@ -68,7 +77,46 @@ jobs:
           BR="${GITHUB_REF_NAME//\//-}"
           TAG="poc-${BR}"
           cp app/build/outputs/apk/debug/app-debug.apk heartbeat-poc.apk
+          (cd app/build/screens 2>/dev/null && zip -q ../../../screens.zip *.png) || true
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" heartbeat-poc.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create "$TAG" heartbeat-poc.apk $(ls screens.zip 2>/dev/null) --prerelease --target "$GITHUB_SHA" \
             --title "Heartbeat POC (${GITHUB_REF_NAME} @ ${GITHUB_SHA::7})" \
             --notes "Debug build of the Heartbeat habit tracker proof of concept from branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA}. Install on Android 8+ by opening the APK on the phone."
+
+  emulator:
+    # Walks the debug APK on a real Android emulator and publishes the screenshots next to the APK.
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: heartbeat-debug-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: adb install -r apk/app-debug.apk && python3 .github/scripts/emulator_walk.py
+      - name: Publish emulator screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BR="${GITHUB_REF_NAME//\//-}"
+          TAG="poc-${BR}"
+          (cd emu 2>/dev/null && zip -q ../emulator.zip *) || true
+          [ -f emulator.zip ] && gh release upload "$TAG" emulator.zip --clobber || true
+          python3 -c "import os;t=open('emu/walk.log').read()[:3000] if os.path.exists('emu/walk.log') else 'no walk log';print('::notice title=Emulator walk::'+t.replace('%','%25').replace(chr(10),'%0A'))"
