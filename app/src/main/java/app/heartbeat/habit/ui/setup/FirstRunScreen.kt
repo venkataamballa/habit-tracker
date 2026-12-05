@@ -86,15 +86,16 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
         // Where you are: five small dots, and Back from the second question on.
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Back",
-                color = if (step > 0) Accent.textSecondary else Accent.textSecondary.copy(alpha = 0f),
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .width(64.dp)
-                    .then(if (step > 0) Modifier.clickable(role = Role.Button) { step-- } else Modifier)
-                    .padding(vertical = 8.dp),
-            )
+            if (step > 0) {
+                Text(
+                    "Back",
+                    color = Accent.textSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.width(64.dp).clickable(role = Role.Button) { step-- }.padding(vertical = 8.dp),
+                )
+            } else {
+                Spacer(Modifier.width(64.dp))
+            }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 repeat(STEPS) { i ->
                     Box(
@@ -185,16 +186,17 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
         )
         // Questions two to four can be skipped; the space is kept so the button does not jump.
         val skippable = step in 1..3 && !answered
-        Text(
-            "Skip for now",
-            color = if (skippable) Accent.textSecondary else Accent.textSecondary.copy(alpha = 0f),
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (skippable) Modifier.clickable(role = Role.Button) { step++ } else Modifier)
-                .padding(vertical = 12.dp),
-        )
+        if (skippable) {
+            Text(
+                "Skip for now",
+                color = Accent.textSecondary,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { step++ }.padding(vertical = 12.dp),
+            )
+        } else {
+            Spacer(Modifier.height(44.dp))
+        }
     }
 
     if (showDate) {

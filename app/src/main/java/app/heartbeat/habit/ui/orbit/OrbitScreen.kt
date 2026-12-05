@@ -267,6 +267,7 @@ fun OrbitScreen(
 
     fun undoToday() {
         undoOffer = false
+        lastLogAt[0] = -1L
         feelAsk = false
         feelNoted = false
         momentText = null
