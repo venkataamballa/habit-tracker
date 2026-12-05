@@ -142,7 +142,7 @@ class MainViewModel(
             }
         }
         // Theme follows the prefs (and the phone's dark mode on "System").
-        viewModelScope.launch { prefs.state.collect { applyTheme(it) } }
+        viewModelScope.launch { prefs.state.collect { applyTheme(it); refreshToday() } }
         // CPR catches a miss: spend automatically on opening when it covers the whole gap.
         viewModelScope.launch {
             uiState.collect { s ->
@@ -231,7 +231,7 @@ class MainViewModel(
 
     /**
      * A ritual finished (or "Just log today"). Logs today with the ritual as source, keeps the pick, and
-     * applies its lasting effect: Stitch marks the gap as mended, Ember starts a new heart today.
+     * applies its lasting effect: Stitch marks the gap as mended. Ember keeps the ring: its gap is drawn as an ash trail.
      */
     fun completeRitual(ritual: Ritual) {
         val day = refreshToday()
@@ -243,10 +243,8 @@ class MainViewModel(
             prefs.update { p ->
                 var n = p.copy(picks = p.picks + (day to ritual.key), seen = p.seen + "intro")
                 if (ritual == Ritual.STITCH) n = n.copy(stitched = n.stitched + gap)
-                if (ritual == Ritual.EMBER) n = n.copy(emberUndo = home.habit.heartStart?.toEpochDay()?.toString() ?: "none")
                 n
             }
-            if (ritual == Ritual.EMBER) repo.setHeartStart(day)
             repo.log(day, fixedLater = false, source = ritual.key)
         }
     }
@@ -263,11 +261,6 @@ class MainViewModel(
         viewModelScope.launch {
             val s = uiState.value as? MainUiState.Ready ?: return@launch
             val log = s.home.logs.firstOrNull { it.date == day }
-            if (log?.source == Ritual.EMBER.key) {
-                val prev = prefs.current().emberUndo
-                repo.setHeartStart(prev?.toLongOrNull()?.let(LocalDate::ofEpochDay))
-                prefs.update { it.copy(emberUndo = null) }
-            }
             if (log?.source == Ritual.STITCH.key) {
                 val lastBeat = s.home.logs.filter { it.date.isBefore(day) }.maxOfOrNull { it.date }
                 prefs.update { p -> p.copy(stitched = p.stitched.filterTo(HashSet()) { lastBeat == null || !it.isAfter(lastBeat) }) }
@@ -382,6 +375,13 @@ class MainViewModel(
 
     fun setRitualsOn(on: Boolean) {
         viewModelScope.launch { prefs.update { it.copy(ritualsOn = on) } }
+    }
+
+    /** "Day ends at": the hour a new day starts (0 = midnight .. 4). */
+    fun setDayEndsHour(hour: Int) {
+        val h = hour.coerceIn(0, 4)
+        AppClock.dayEndsHour = h
+        viewModelScope.launch { prefs.update { it.copy(dayEndsHour = h) }; refreshToday() }
     }
 
     fun setTapInsteadOfHold(on: Boolean) {

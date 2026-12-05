@@ -4,7 +4,6 @@ import app.heartbeat.habit.dev.DevOverrides
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -94,24 +93,22 @@ fun RitualHost(
     val measurer = rememberTextMeasurer(cacheSize = 96)
     val landed by remember(run) { derivedStateOf { run.committed } }
 
-    // The ending hands over to home: a revival with a ring glides it onto the home ring; the others fade
-    // out and home arrives on a beat; reduced motion cross-fades.
+    // The ending hands over to home with a short cross-fade in place.
     val context = LocalContext.current
     val reduced = remember(context) { animationsOff(context) } || DevOverrides.reducedMotion
     var leaving by remember(ritual) { mutableStateOf(false) }
     val leave = remember(ritual) { Animatable(0f) }
-    val glides = !reduced && (ritual == Ritual.LISTEN || ritual == Ritual.EMBER) && HomeRingSpot.radius > 0f
     var canvasOrigin by remember { mutableStateOf(Offset.Zero) }
+    // The sketch ring is pinned to the home ring's own place, so the circle never moves (decided 2026-12-05).
+    fun pin(): FramePin? =
+        if (HomeRingSpot.radius > 0f && HomeRingSpot.center != Offset.Unspecified) {
+            val c = HomeRingSpot.center - canvasOrigin
+            FramePin(c.x, c.y, HomeRingSpot.radius)
+        } else null
     LaunchedEffect(leaving) {
         if (!leaving) return@LaunchedEffect
-        leave.animateTo(1f, tween(if (glides) 420 else 260))
-        HomeRingSpot.arriveWith(
-            when {
-                reduced -> HomeRingSpot.Arrival.FADE
-                glides -> HomeRingSpot.Arrival.GLIDE
-                else -> HomeRingSpot.Arrival.BEAT
-            },
-        )
+        leave.animateTo(1f, tween(if (reduced) 160 else 280))
+        HomeRingSpot.arriveWith(HomeRingSpot.Arrival.GLIDE)
         close()
     }
 
@@ -144,7 +141,7 @@ fun RitualHost(
             val down = awaitFirstDown()
             if (cardOpen.value) { StoryNudge.nudge(); return@awaitEachGesture }
             val w = size.width.toFloat(); val h = size.height.toFloat()
-            fun frameOf(o: Offset) = toFrame(o.x, o.y, w, h)
+            fun frameOf(o: Offset) = toFrame(o.x, o.y, w, h, pin = pin())
             val start = frameOf(down.position)
             run.down(start)
             var pointer = down
@@ -170,32 +167,14 @@ fun RitualHost(
                 Modifier
                     .fillMaxSize()
                     .onGloballyPositioned { canvasOrigin = it.positionInRoot() }
-                    .graphicsLayer {
-                        val t = leave.value
-                        if (t <= 0f) return@graphicsLayer
-                        if (glides) {
-                            // The sketch ring (frame 195, 419, r 130) in canvas px.
-                            val k = minOf(size.width / FRAME_W, size.height / (FRAME_H - 60f))
-                            val cx = 195f * k + (size.width - FRAME_W * k) / 2f
-                            val cy = (419f - 60f) * k
-                            val e = t * t * (3f - 2f * t)
-                            val target = HomeRingSpot.center - canvasOrigin
-                            transformOrigin = TransformOrigin(cx / size.width, cy / size.height)
-                            val sc = 1f + (HomeRingSpot.radius / (130f * k) - 1f) * e
-                            scaleX = sc; scaleY = sc
-                            translationX = (target.x - cx) * e
-                            translationY = (target.y - cy) * e
-                            alpha = 1f - 0.65f * ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
-                        } else {
-                            alpha = 1f - t
-                        }
-                    }
+                    // Hand-over: the scene dims in place while home fades up around the same ring.
+                    .graphicsLayer { alpha = 1f - 0.65f * leave.value }
                     .then(gesture)
                     .semantics { contentDescription = "${ritual.title}. ${instruction(ritual, tapMode)}" },
             ) {
                 // Reading the clock makes the canvas redraw every frame.
                 val f = run.frame()
-                frame(ThemeState.palette, measurer) { ritualScene(ritual, data, f) }
+                frame(ThemeState.palette, measurer, pin = pin()) { ritualScene(ritual, data, f) }
             }
             Row(Modifier.fillMaxWidth().padding(4.dp).graphicsLayer { alpha = 1f - leave.value }, verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClose)

@@ -146,17 +146,20 @@ class HeartEngineTest {
         assertEquals(ComebackTier.SHORT, r.tier)
     }
 
-    @Test fun emberStartsANewHeartAndKeepsTotal() {
-        val f = facts("GGGGRRRRRRRRR", logged = true, heartStartIdx = 13)
+    @Test fun emberKeepsTheDayCountAndShowsTheGap() {
+        // An older stored heart start is ignored: the count carries on.
+        val f = facts("GGGGRRRRRRRRR", logged = true, heartStartIdx = 13, sources = mapOf(13 to "ember"))
         val r = HeartEngine.report(f)
-        assertEquals(1, r.dayNumber)
+        assertEquals(14, r.dayNumber)
         assertEquals(5, r.totalBeats)
         assertEquals(1, r.streak)
-        assertEquals(0, r.gap)
+        assertEquals(HeartLabel.STEADY, r.label)
+        assertEquals(9, HeartEngine.emberGap(r).size)
         val next = HeartEngine.report(f.copy(today = today.plusDays(1)))
-        assertEquals(2, next.dayNumber)
+        assertEquals(15, next.dayNumber)
         assertEquals(0, next.gap)
         assertEquals(ComebackTier.NONE, next.tier)
+        assertEquals(9, HeartEngine.emberGap(next).size)
     }
 
     @Test fun endlessHasNoLastDay() {

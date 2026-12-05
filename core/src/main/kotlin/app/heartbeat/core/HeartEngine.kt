@@ -69,8 +69,8 @@ enum class Ritual(val key: String, val title: String, val tier: ComebackTier?, v
         "Each lantern is a day you showed up. Light one to find your way back."),
     PACEMAKER("pacemaker", "Pacemaker", null, "Getting stronger",
         "Your heart is finding its rhythm again. Tap along with it for the next few days."),
-    EMBER("ember", "Ember", ComebackTier.EMBER, "A new heart",
-        "Every heart needs a fresh start sometimes. Breathe on the ember to light a new one. All your beats are kept.");
+    EMBER("ember", "Ember", ComebackTier.EMBER, "The fire is lit again",
+        "You were away a while and the fire burned low. Breathe on the ember to light it again. The days away stay on your ring as a quiet trail, and every beat is kept.");
 
     companion object {
         fun ofKey(key: String?): Ritual? = entries.firstOrNull { it.key == key }
@@ -157,7 +157,9 @@ data class HeartReport(
 
 object HeartEngine {
     fun report(f: HeartFacts): HeartReport {
-        val heartStart = maxOf(f.start, f.heartStart ?: f.start)
+        // Ember no longer starts a new heart (decided 2026-12-05): the ring and the day count carry on and the
+        // gap stays visible, so an older stored heart start is ignored.
+        val heartStart = f.start
         val days = if (f.today.isBefore(f.start)) emptyList() else Heartbeat.days(f.start, f.logs, f.today, f.revived, f.paused)
         val heartDays = days.filter { !it.date.isBefore(heartStart) }
         val today = heartDays.lastOrNull()
@@ -260,6 +262,28 @@ object HeartEngine {
             lap = lap,
             hasBeatBefore = hasBeatBefore,
         )
+    }
+
+    /**
+     * Missed days that an Ember comeback ended: the run of skipped days right before each beat logged by Ember.
+     * The ring draws them as a quiet ash trail instead of missed dashes.
+     */
+    fun emberGap(r: HeartReport): Set<LocalDate> {
+        val ember = r.facts.logs.filter { it.source == Ritual.EMBER.key }.mapTo(HashSet()) { it.date }
+        if (ember.isEmpty()) return emptySet()
+        val out = HashSet<LocalDate>()
+        val run = ArrayList<LocalDate>()
+        for (d in r.days) {
+            when (d.kind) {
+                DayKind.SKIPPED -> run += d.date
+                DayKind.PAUSED -> Unit
+                else -> {
+                    if (d.kind == DayKind.BEAT && d.date in ember) out += run
+                    run.clear()
+                }
+            }
+        }
+        return out
     }
 
     /**

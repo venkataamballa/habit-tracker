@@ -82,6 +82,7 @@ internal fun DayNoteSheet(
     todayLogged: Boolean,
     mark: String?,
     stitched: Boolean,
+    ashed: Boolean = false,
     onFix: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -95,6 +96,7 @@ internal fun DayNoteSheet(
         day.kind == DayKind.REVIVED -> fixDayLabel(day.date) to "Saved by CPR. A spare beat you earned covered this day."
         day.kind == DayKind.PAUSED -> fixDayLabel(day.date) to "Paused on purpose, or marked \"I was unwell\". Not a miss."
         stitched -> fixDayLabel(day.date) to "Mended. You came back with Stitch; the stitches stay."
+        ashed -> fixDayLabel(day.date) to "Away. The fire burned low here, and you lit it again with Ember."
         else -> fixDayLabel(day.date) to "Missed. A quiet day; it doesn't undo your other beats."
     }
     val canFix = day.kind == DayKind.SKIPPED && !day.date.isBefore(today.minusDays(7)) && day.date.isBefore(today)

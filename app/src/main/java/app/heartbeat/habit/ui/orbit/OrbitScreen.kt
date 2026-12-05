@@ -376,17 +376,20 @@ fun OrbitScreen(
         val paths = remember(geo) { OrbitPaths(geo) }
         val pens = remember(u) { OrbitPens(u) }
         val currentGeo by rememberUpdatedState(geo)
-        val extras = remember(state.pulse, state.revivedMarks, state.stitched, state.finishedLaps, geo, state.fullCircleToday, state.ritual) {
+        val extras = remember(state.pulse, state.revivedMarks, state.stitched, state.ashed, state.finishedLaps, geo, state.fullCircleToday, state.ritual) {
             val bySlot = HashMap<Int, String>()
             val stitchedSlots = HashSet<Int>()
+            val ashSlots = HashSet<Int>()
             geo.days.forEachIndexed { i, d ->
                 state.revivedMarks[d.date]?.let { bySlot[i] = it }
                 if (d.date in state.stitched) stitchedSlots += i
+                if (d.date in state.ashed) ashSlots += i
             }
             OrbitExtras(
                 pulse = state.pulse,
                 revivedMarks = bySlot,
                 stitchedSlots = stitchedSlots,
+                ashSlots = ashSlots,
                 laps = state.finishedLaps.map { lap -> BooleanArray(lap.size) { lap[it].kind == DayKind.SKIPPED } },
                 fullCircle = state.fullCircleToday,
                 pacemaker = state.ritual == Ritual.PACEMAKER,
@@ -564,7 +567,7 @@ fun OrbitScreen(
 
         if (!notStarted) {
             val idleLabel = when {
-                ritualDay && state.ritual == Ritual.EMBER -> "Light a new heart"
+                ritualDay && state.ritual == Ritual.EMBER -> "Relight the fire"
                 ritualDay -> "Bring your heart back"
                 else -> "Log today’s beat"
             }
@@ -626,6 +629,7 @@ fun OrbitScreen(
                 todayLogged = state.todayLogged,
                 mark = state.revivedMarks[date],
                 stitched = date in state.stitched,
+                ashed = date in state.ashed,
                 onFix = { withUndo("Beat added", { actions.onFixDay(date) }, { actions.onUndoFix(date) }) },
                 onDismiss = { noteDay = null },
             )

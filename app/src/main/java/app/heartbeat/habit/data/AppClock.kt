@@ -17,6 +17,13 @@ object AppClock {
 
     @Volatile var fixedTime: LocalTime? = null
 
+    /**
+     * The hour a new day starts (0 = midnight, up to 4). A beat logged before it still counts for the evening
+     * before. Set from Settings, "Day ends at" (default 3 AM).
+     */
+    @Volatile var dayEndsHour: Int = DEFAULT_DAY_ENDS_HOUR
+    const val DEFAULT_DAY_ENDS_HOUR = 3
+
     /** Fast clock: one app day lasts this many real seconds. Null = normal speed. */
     @Volatile var daySeconds: Int? = null
 
@@ -40,13 +47,13 @@ object AppClock {
 
     private fun speed(seconds: Int): Double = 24.0 * 3600.0 / seconds
 
-    fun today(): LocalDate = now().toLocalDate()
+    fun today(): LocalDate = now().minusHours(dayEndsHour.toLong()).toLocalDate()
 
     fun zonedNow(): ZonedDateTime = now().atZone(ZoneId.systemDefault())
 
     /** Real milliseconds until the app's next midnight (short when the clock runs fast). */
     fun realMillisUntilNextMidnight(slackMillis: Long = 300L): Long {
-        val now = base()
+        val now = base().minusHours(dayEndsHour.toLong())
         val appMs = Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(0L)
         val m = daySeconds ?: return appMs + 1_000L
         return (appMs / speed(m)).toLong() + slackMillis

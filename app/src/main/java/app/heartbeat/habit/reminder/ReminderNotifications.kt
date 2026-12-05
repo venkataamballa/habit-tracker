@@ -109,6 +109,7 @@ object ReminderNotifications {
         ServiceLocator.listeners += DataChangeListener { ctx ->
             scope.launch {
                 try {
+                    ServiceLocator.prefs(ctx).current() // loads "Day ends at" before asking what today is
                     if (ServiceLocator.repository(ctx).isLogged(AppClock.today())) cancel(ctx)
                 } catch (e: Exception) {
                     Log.w(TAG, "Reminder check failed", e)

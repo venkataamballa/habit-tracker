@@ -111,6 +111,7 @@ fun orbitState(h: HomeState): OrbitUiState {
         pulse = h.pulse,
         revivedMarks = h.prefs.revived,
         stitched = h.prefs.stitched,
+        ashed = HeartEngine.emberGap(r),
         finishedLaps = h.finishedLaps,
         lubDubToday = HeartEngine.lubDubToday(r),
         fullCircleToday = HeartEngine.fullCircleToday(r),
@@ -221,6 +222,7 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                     onLength = viewModel::setLength,
                                     onOpenAppearance = { viewModel.navigate(Screen.Appearance) },
                                     onOpenComeback = { viewModel.navigate(Screen.Comeback) },
+                                    onDayEnds = viewModel::setDayEndsHour,
                                 ),
                             )
                             Screen.Appearance -> AppearanceScreen(

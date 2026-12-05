@@ -143,6 +143,31 @@ internal fun HowLongDialog(current: Int?, dayNumber: Int, onPick: (Int?) -> Unit
     )
 }
 
+internal fun dayEndsLabel(hour: Int): String = if (hour <= 0) "Midnight" else "$hour AM"
+
+/** "Day ends at": when a new day starts, so a late-night log can still count for the evening before. */
+@Composable
+internal fun DayEndsDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Accent.surface,
+        title = { Text("Day ends at", color = Accent.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (h in 0..4) {
+                    val note = when (h) {
+                        0 -> "A new day starts at 12:00 AM"
+                        app.heartbeat.habit.data.AppClock.DEFAULT_DAY_ENDS_HOUR -> "Late-night logs count for the evening before (default)"
+                        else -> "Late-night logs count for the evening before"
+                    }
+                    LengthOption(dayEndsLabel(h), note, current == h) { onPick(h) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = Accent.accent) } },
+    )
+}
+
 @Composable
 private fun LengthOption(title: String, label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
@@ -263,7 +288,7 @@ fun ComebackScreen(
         Text("The ladder", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Caption(
             "1 day missed: a plain tap. 2 to 3: Pluck, Listen or Shock. 4 to 5: Drop or Stitch. 6 to 7: Breathe or " +
-                "Lantern, then three days tapping along. 8 or more: Ember, a new heart (every beat is kept).",
+                "Lantern, then three days tapping along. 8 or more: Ember, which lights the fire again and keeps the gap as a quiet trail.",
         )
         Spacer(Modifier.height(16.dp))
         Text("CPR", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)

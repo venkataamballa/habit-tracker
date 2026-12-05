@@ -37,6 +37,8 @@ data class OrbitUiState(
     /** CPR moment key per revived date. */
     val revivedMarks: Map<LocalDate, String> = emptyMap(),
     val stitched: Set<LocalDate> = emptySet(),
+    /** Missed days an Ember comeback ended: drawn as a quiet ash trail. */
+    val ashed: Set<LocalDate> = emptySet(),
     val finishedLaps: List<List<Day>> = emptyList(),
     val lubDubToday: Boolean = false,
     val fullCircleToday: Boolean = false,

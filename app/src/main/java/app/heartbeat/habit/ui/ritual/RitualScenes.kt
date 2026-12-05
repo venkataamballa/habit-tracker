@@ -801,10 +801,10 @@ fun Sketch.ember(d: SceneData, f: RitualFrame) {
     val rise = ez(seg(r, .32f, 1.0f)); val EY = lerp(600f, if (burst) CY else CY + RR, rise)
     val tight = if (burst) seg(r, 1.0f, 1.25f) else 0f
     val er = lerp(14f, 7f, rise) * (1 - .45f * tight)
-    hdr(d.name, if (r >= 3.1f) "Day 1" else d.dayLine)
+    hdr(d.name, d.dayLine)
     badge(if (r >= 2.5f) d.badgeAfter else d.badgeBefore)
     val oldOp = .25f * (1 - seg(c, .16f, 2.4f))
-    if (oldOp > 0f) group(oldOp) { ring("R".repeat(30), 195f, 419f, 130f, 54f) }
+    if (oldOp > 0f) group(oldOp) { ring(d.ring, 195f, 419f, 130f, 54f) }
     // the live swipe
     if (!f.swipeFrom.isNaN() && !f.logged) {
         val y0 = f.swipeFrom; val y1 = min(f.swipeFrom, f.swipeAt)
@@ -881,13 +881,13 @@ fun Sketch.ember(d: SceneData, f: RitualFrame) {
         if (m > .03f) ringStroke(CX, CY, RR * (1 + .04f * m), h1, 6f, .3f * m)
     }
     if (rg > 0f) group(rg) {
-        ring("L" + "U".repeat(29), 195f, 419f, 130f, 54f)
+        ring(d.ring.replaceRange(d.todaySlot, d.todaySlot + 1, "L"), 195f, 419f, 130f, 54f)
         text(195f, 449f, 100f, "${d.after}", h2, 800, Anchor.MIDDLE)
         text(195f, 479f, 15f, "beats logged", tx, 600, Anchor.MIDDLE)
     }
     val msg = when {
-        f.logged && r >= 3.1f -> "A fresh heart. Your ${d.before} beats are kept"
-        f.logged -> "A new heart"
+        f.logged && r >= 3.1f -> "Welcome back. Your ${d.before} beats were waiting"
+        f.logged -> "The fire is lit again"
         f.nudge < 1.6f -> "Swipe up, gently"
         nb > 0 -> "Again, gently…"
         else -> "Swipe up to breathe on it"

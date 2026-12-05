@@ -12,6 +12,7 @@ object QuickLog {
     suspend fun logToday(context: Context, source: String = BeatLog.SOURCE_NOTIFICATION) {
         val app = context.applicationContext
         val repo = ServiceLocator.repository(app)
+        ServiceLocator.prefs(app).current() // loads "Day ends at" before asking what today is
         val today = AppClock.today()
         val habit = repo.habit.first()
         // Same rule as MainViewModel.logToday: nothing to log before the journey starts.

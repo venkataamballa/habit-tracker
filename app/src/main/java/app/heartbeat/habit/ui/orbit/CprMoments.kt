@@ -338,6 +338,36 @@ private fun Sketch.kintsugi(geo: OrbitGeometry, slots: List<Int>, u: Float, chip
     val scrim = .6f * (dimIn - dimOut)
     if (scrim > 0f) rect(0f, 0f, ds.size.width, ds.size.height, 0f, bg, scrim)
 
+    // The days on each side pull away from the break, and come back as the gold joins it (decided 2026-12-05).
+    if (open > .01f) {
+        val amp = geo.amplitude
+        for ((edge, dir) in listOf(g0 to -1f, g1 to 1f)) {
+            val a0 = if (dir < 0f) edge - 3f else edge
+            val band = Path().apply {
+                for (j in 0..18) { val p = geo.at(a0 + 3f * j / 18f, geo.radius + .45f * amp); if (j == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+            }
+            stroke(band, bg, 1.5f * amp, 1f, cap = androidx.compose.ui.graphics.StrokeCap.Butt)
+        }
+        for (b in geo.beats) {
+            val dist = if (b.slot < g0) g0 - 1f - b.slot else if (b.slot >= g1) b.slot - g1 else continue
+            if (dist > 2.5f) continue
+            val dir = if (b.slot < g0) -1f else 1f
+            val rot = dir * .26f * open * (1f - dist / 3f) * geo.slotAngle.toFloat()
+            val cs = kotlin.math.cos(rot); val sn = sin(rot)
+            val pts = b.line.points
+            val moved = Path().apply {
+                var j = 0
+                while (j < pts.size) {
+                    val x = pts[j] - geo.cx; val y = pts[j + 1] - geo.cy
+                    val px = geo.cx + x * cs - y * sn; val py = geo.cy + x * sn + y * cs
+                    if (j == 0) moveTo(px, py) else lineTo(px, py)
+                    j += 2
+                }
+            }
+            stroke(moved, dim, 2.4f * k)
+        }
+    }
+
     val crackPts = (0..steps).map { j ->
         val a = g0 + n * j.toFloat() / steps
         val jit = (if (j % 2 == 1) 1f else -1f) * (3 + 5 * rnd(j * 7.3f)) * k

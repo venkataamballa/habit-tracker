@@ -33,6 +33,8 @@ data class PrefsState(
     val mode: String = "system",
     val ritualsOn: Boolean = true,
     val tapInsteadOfHold: Boolean = false,
+    /** Hour a new day starts, 0..4 ("Day ends at"). */
+    val dayEndsHour: Int = AppClock.DEFAULT_DAY_ENDS_HOUR,
     /** A CPR moment key to always use, or null for Random. */
     val cprMoment: String? = null,
     /** CPR-saved days -> the CPR moment that saved them (its mark stays on the ring). */
@@ -110,6 +112,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
         val MODE = stringPreferencesKey("mode")
         val RITUALS_ON = booleanPreferencesKey("rituals_on")
         val TAP_INSTEAD = booleanPreferencesKey("tap_instead_of_hold")
+        val DAY_ENDS = androidx.datastore.preferences.core.intPreferencesKey("day_ends_hour")
         val CPR_MOMENT = stringPreferencesKey("cpr_moment")
         /** Version 1 kept bare epoch days here; v2 stores "epoch:moment" in REVIVED2. */
         val REVIVED_V1 = stringSetPreferencesKey("revived_days")
@@ -139,6 +142,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
                 mode = p[MODE] ?: "system",
                 ritualsOn = p[RITUALS_ON] ?: true,
                 tapInsteadOfHold = p[TAP_INSTEAD] ?: false,
+                dayEndsHour = (p[DAY_ENDS] ?: AppClock.DEFAULT_DAY_ENDS_HOUR).coerceIn(0, 4).also { AppClock.dayEndsHour = it },
                 cprMoment = p[CPR_MOMENT],
                 revived = revived,
                 paused = p[PAUSED].orEmpty().mapNotNullTo(HashSet()) { day(it) },
@@ -157,6 +161,7 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
             p[MODE] = s.mode
             p[RITUALS_ON] = s.ritualsOn
             p[TAP_INSTEAD] = s.tapInsteadOfHold
+            p[DAY_ENDS] = s.dayEndsHour
             if (s.cprMoment == null) p.remove(CPR_MOMENT) else p[CPR_MOMENT] = s.cprMoment
             p.remove(REVIVED_V1)
             p[REVIVED] = s.revived.map { (d, m) -> "${d.toEpochDay()}:$m" }.toSet()

@@ -32,6 +32,7 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             val habit = repo.habit.first() ?: return Result.success() // no habit: nothing to remind, chain ends
             time = habit.reminderTime ?: return Result.success() // reminder turned off: chain ends
 
+            ServiceLocator.prefs(context).current() // loads "Day ends at" before asking what today is
             val today = AppClock.today()
             if (!today.isBefore(habit.startDate) && !repo.isLogged(today)) {
                 // Copy follows the heart; after 3+ missed days only on gap days 3, 7, 14 and 30; reminders

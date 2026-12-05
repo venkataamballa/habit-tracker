@@ -200,6 +200,8 @@ internal class OrbitExtras(
     val revivedMarks: Map<Int, String> = emptyMap(),
     /** Slots of skipped days mended by the Stitch ritual. */
     val stitchedSlots: Set<Int> = emptySet(),
+    /** Slots of the missed days an Ember comeback ended (ash trail). */
+    val ashSlots: Set<Int> = emptySet(),
     /** Finished laps, oldest first; each a list of "missed" flags per slot (tree rings). */
     val laps: List<BooleanArray> = emptyList(),
     val fullCircle: Boolean = false,
@@ -411,7 +413,22 @@ internal fun DrawScope.drawOrbit(
         }
 
         // Skipped beats: short ice-blue arcs. Stitch-mended ones keep their stitch marks.
-        drawPath(paths.skipped, Accent.skipped, style = pens.skipped)
+        if (extras.ashSlots.isEmpty()) {
+            drawPath(paths.skipped, Accent.skipped, style = pens.skipped)
+        } else {
+            // An Ember gap is a quiet trail of ash dots that ends in a small glowing ember where you came back.
+            for (s in geo.skipped) {
+                if (s.slot !in extras.ashSlots) { drawPath(polylinePath(s.line.points), Accent.skipped, style = pens.skipped); continue }
+                val c = geo.point((s.slot + 0.5) * geo.slotAngle, geo.radius)
+                drawCircle(Accent.lineStrong, radius = 1.7f * u, center = Offset(c.x, c.y), alpha = 0.95f)
+                if ((s.slot + 1) !in extras.ashSlots && s.slot + 1 < geo.slots) {
+                    val e = geo.point((s.slot + 1.0) * geo.slotAngle, geo.radius)
+                    val warm = if (reduced) 0.5f else 0.5f + 0.5f * kotlin.math.sin(clock * 2.2f)
+                    drawCircle(Accent.accent, radius = (7f + 2.5f * warm) * u, center = Offset(e.x, e.y), alpha = 0.16f + 0.14f * warm)
+                    drawCircle(Accent.highlight, radius = 2.6f * u, center = Offset(e.x, e.y))
+                }
+            }
+        }
         for (s in geo.skipped) if (s.slot in extras.stitchedSlots) drawKnot(geo, s.slot, u, heart = (s.slot + 1) !in extras.stitchedSlots)
 
         // Paused days: a quiet grey arc (a pause is not a miss).

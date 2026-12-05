@@ -65,6 +65,7 @@ class SettingsActions(
     val onLength: (Int?) -> Unit = {},
     val onOpenAppearance: () -> Unit = {},
     val onOpenComeback: () -> Unit = {},
+    val onDayEnds: (Int) -> Unit = {},
 )
 
 /**
@@ -84,6 +85,7 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
     var lastReminder by rememberSaveable { mutableStateOf(habit.reminderTime ?: ReminderMath.DEFAULT_TIME) }
     var showTime by rememberSaveable { mutableStateOf(false) }
     var showLength by rememberSaveable { mutableStateOf(false) }
+    var showDayEnds by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var versionTaps by rememberSaveable { mutableIntStateOf(0) }
@@ -126,6 +128,10 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
             Spacer(Modifier.height(28.dp))
             SettingRow(label = "How long", value = HabitLength.title(habit.lengthDays), onClick = { showLength = true })
             Caption(home.report.dayLine + if (home.report.effectiveLength != null && home.report.effectiveLength != habit.lengthDays) " (paused days move the end back)" else "")
+
+            Spacer(Modifier.height(12.dp))
+            SettingRow(label = "Day ends at", value = dayEndsLabel(home.prefs.dayEndsHour), onClick = { showDayEnds = true })
+            Caption(if (home.prefs.dayEndsHour == 0) "A new day starts at midnight." else "A beat logged before ${dayEndsLabel(home.prefs.dayEndsHour)} still counts for the evening before.")
 
             Spacer(Modifier.height(28.dp))
             SettingRow(label = "Appearance", value = appearanceLabel(home.prefs.palette, home.prefs.mode), onClick = actions.onOpenAppearance)
@@ -192,6 +198,9 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
                 showTime = false
             },
         )
+    }
+    if (showDayEnds) {
+        DayEndsDialog(current = home.prefs.dayEndsHour, onPick = { showDayEnds = false; actions.onDayEnds(it) }, onDismiss = { showDayEnds = false })
     }
     if (showLength) {
         HowLongDialog(

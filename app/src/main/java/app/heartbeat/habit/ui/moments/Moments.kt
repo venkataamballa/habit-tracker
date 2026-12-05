@@ -350,7 +350,7 @@ internal fun FullHeartScreen(strip: String, days: Int, endless: Boolean, onKeepB
 internal fun MidnightChip(visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         Text(
-            "12:00 AM · A new day",
+            (if (app.heartbeat.habit.data.AppClock.dayEndsHour == 0) "12:00 AM" else "${app.heartbeat.habit.data.AppClock.dayEndsHour}:00 AM") + " · A new day",
             color = Accent.onAccent,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,

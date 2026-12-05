@@ -58,7 +58,7 @@ class AppSmokeTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val today = LocalDate.now()
+    private val today: LocalDate get() = app.heartbeat.habit.data.AppClock.today()
 
     @org.junit.Before
     fun reset() = ServiceLocator.resetForTests()

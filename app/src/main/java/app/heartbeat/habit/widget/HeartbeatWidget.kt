@@ -150,7 +150,7 @@ abstract class BaseHeartbeatWidget(private val style: WidgetStyle) : GlanceAppWi
     private fun today(): Flow<LocalDate> = flow {
         while (true) {
             emit(AppClock.today())
-            delay(Journey.millisUntilNextMidnight(ZonedDateTime.now()))
+            delay(AppClock.realMillisUntilNextMidnight().coerceAtLeast(1_000L))
         }
     }
 

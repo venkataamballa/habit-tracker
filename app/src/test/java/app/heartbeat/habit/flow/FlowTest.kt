@@ -161,10 +161,10 @@ class FlowTest {
     }
 
     @Test
-    fun missedNine_lightsANewHeart_beatsKept() {
-        ritualFlow(pattern = "GGGG" + "RRRRRRRRR", button = "Light a new heart", allowed = listOf(Ritual.EMBER), name = "gap9")
+    fun missedNine_relightsTheFire_beatsKept() {
+        ritualFlow(pattern = "GGGG" + "RRRRRRRRR", button = "Relight the fire", allowed = listOf(Ritual.EMBER), name = "gap9")
         val habit = runBlocking { repo().habit.first() }!!
-        assertEquals("Ember starts a new heart today", today, habit.heartStart)
+        assertEquals("Ember keeps the heart it had", null, habit.heartStart)
         assertEquals("every beat kept", 5, logs().size)
     }
 

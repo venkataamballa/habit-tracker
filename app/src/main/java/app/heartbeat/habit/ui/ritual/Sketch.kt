@@ -430,12 +430,13 @@ class Sketch(
 }
 
 /** Runs [block] with the 390 x 820 frame fitted to the canvas: width-fitted, top-aligned from frame y [top]. */
-inline fun DrawScope.frame(c: HeartbeatPalette, tm: TextMeasurer, top: Float = 60f, block: Sketch.() -> Unit) {
+inline fun DrawScope.frame(c: HeartbeatPalette, tm: TextMeasurer, top: Float = 60f, pin: FramePin? = null, block: Sketch.() -> Unit) {
     val visibleH = FRAME_H - top
-    val k = min(size.width / FRAME_W, size.height / visibleH)
-    val ox = (size.width - FRAME_W * k) / 2f
+    val k = pin?.k ?: min(size.width / FRAME_W, size.height / visibleH)
+    val ox = pin?.let { it.cx - FRAME_RING_X * k } ?: ((size.width - FRAME_W * k) / 2f)
+    val oy = pin?.let { it.cy - FRAME_RING_Y * k } ?: (-top * k)
     withTransform({
-        translate(ox, -top * k)
+        translate(ox, oy)
         scale(k, k, Offset.Zero)
     }) {
         Sketch(this, c, tm).block()
@@ -443,9 +444,23 @@ inline fun DrawScope.frame(c: HeartbeatPalette, tm: TextMeasurer, top: Float = 6
 }
 
 /** Frame point for a canvas point (for touch input). */
-fun toFrame(x: Float, y: Float, w: Float, h: Float, top: Float = 60f): Offset {
+fun toFrame(x: Float, y: Float, w: Float, h: Float, top: Float = 60f, pin: FramePin? = null): Offset {
+    if (pin != null) return Offset((x - pin.cx) / pin.k + FRAME_RING_X, (y - pin.cy) / pin.k + FRAME_RING_Y)
     val k = min(w / FRAME_W, h / (FRAME_H - top))
     val ox = (w - FRAME_W * k) / 2f
     return Offset((x - ox) / k, y / k + top)
+}
+
+/** The ring every revival sketch draws: frame centre and radius. */
+const val FRAME_RING_X = 195f
+const val FRAME_RING_Y = 419f
+const val FRAME_RING_R = 130f
+
+/**
+ * Pins the frame so its ring sits on a given circle of the canvas (the home ring's own place), so the ring
+ * never moves between home and a revival (decided 2026-12-05).
+ */
+class FramePin(val cx: Float, val cy: Float, radius: Float) {
+    val k: Float = radius / FRAME_RING_R
 }
 
