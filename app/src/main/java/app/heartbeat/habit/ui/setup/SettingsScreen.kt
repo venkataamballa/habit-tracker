@@ -54,6 +54,7 @@ import androidx.compose.material3.SwitchDefaults
 import app.heartbeat.habit.ui.common.BackButton
 import app.heartbeat.habit.ui.theme.Accent
 import app.heartbeat.habit.widget.WidgetPinning
+import app.heartbeat.habit.ui.common.WidgetChooser
 import java.time.LocalTime
 
 /** Everything Settings can ask the app to do. */
@@ -306,14 +307,24 @@ private fun AddWidgetRow() {
     val placed = remember(resumes) { WidgetPinning.isPlaced(context) }
     var showManual by rememberSaveable { mutableStateOf(false) }
 
+    var choosing by rememberSaveable { mutableStateOf(false) }
     SettingRow(
         label = "Add widget to home screen",
-        value = if (placed) "Added" else "",
-        onClick = { if (!WidgetPinning.requestPin(context)) showManual = true },
+        value = if (placed) "Added" else "3 styles",
+        onClick = { choosing = true },
         order = 5,
     )
     if (showManual) {
         Caption("Long-press your home screen → Widgets → Heartbeat", Modifier.padding(horizontal = 4.dp))
+    }
+    if (choosing) {
+        WidgetChooser(
+            onPick = { style ->
+                choosing = false
+                if (!WidgetPinning.requestPin(context, style)) showManual = true
+            },
+            onDismiss = { choosing = false },
+        )
     }
 }
 

@@ -447,3 +447,46 @@ internal fun WeekLookSheet(week: app.heartbeat.core.WeekLook, onDismiss: () -> U
         }
     }
 }
+
+/** One-time tip: the app says a home-screen widget exists, shows it, and offers to add one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WidgetTipSheet(onChoose: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Accent.surface,
+        contentColor = Accent.text,
+        scrimColor = Accent.background.copy(alpha = 0.5f),
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 28.dp)) {
+            Text("New for you", color = Accent.textSecondary, fontSize = 13.sp)
+            Text("Log from your home screen", color = Accent.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+            Text(
+                "Add a Heartbeat widget. It shows your task and your week, and one tap logs today without opening the app.",
+                color = Accent.textSecondary,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(app.heartbeat.habit.ui.common.widgetPicture(app.heartbeat.habit.widget.WidgetStyle.THREAD)),
+                contentDescription = "The Thread widget",
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(120.dp),
+            )
+            Button(
+                onClick = onChoose,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent.accent, contentColor = Accent.onAccent),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+            ) { Text("Choose a widget", fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Not now", color = Accent.textSecondary)
+            }
+            Text(
+                "You can add one any time from Settings.",
+                color = Accent.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+}

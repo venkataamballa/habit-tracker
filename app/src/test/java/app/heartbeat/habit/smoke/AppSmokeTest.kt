@@ -147,6 +147,15 @@ class AppSmokeTest {
             c.drawColor(android.graphics.Color.rgb((pal.background.red * 255).toInt(), (pal.background.green * 255).toInt(), (pal.background.blue * 255).toInt()))
             c.drawBitmap(dots, 10f, 10f, null)
             c.drawBitmap(ecg, 330f, 110f, null)
+            val letters = listOf("S", "S", "M", "T", "W", "T", "F")
+            listOf(
+                "arc" to WidgetRenderer.arc(k, 480, pal),
+                "bars" to WidgetRenderer.bars(k.takeLast(7), letters, 600, pal),
+                "thread" to WidgetRenderer.thread(k.takeLast(7), letters, 900, pal),
+            ).forEach { (name, art) ->
+                assertTrue(art.width > 0 && art.height > 0)
+                File(dir, "widget-$name-${pal.key}-${if (pal.isLight) "light" else "dark"}.png").outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
             File(dir, "widget-art-${pal.key}-${if (pal.isLight) "light" else "dark"}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }

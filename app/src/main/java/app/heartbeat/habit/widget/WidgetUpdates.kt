@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 suspend fun refreshWidgets(context: Context) {
     HeartbeatWidget().updateAll(context.applicationContext)
     HeartbeatBigWidget().updateAll(context.applicationContext)
+    HeartbeatThreadWidget().updateAll(context.applicationContext)
 }
 
 /** Hooks widget refresh onto [ServiceLocator]'s data-change listeners. Call once from Application.onCreate. */

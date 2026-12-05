@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2x2 Heartbeat widget (Glance). updatePeriodMillis is a 30-min safety net so "today" rolls over after midnight. -->
+<!-- 2x2 Arc widget (Glance). updatePeriodMillis is a 30-min safety net so "today" rolls over after midnight. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
-    android:previewImage="@drawable/widget_preview"
+    android:previewImage="@drawable/widget_preview_arc"
     android:previewLayout="@layout/widget_preview"
     android:minWidth="110dp"
     android:minHeight="110dp"

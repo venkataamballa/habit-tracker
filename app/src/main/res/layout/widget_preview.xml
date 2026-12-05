@@ -1,41 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- previewLayout (Android 12+ widget picker). RemoteViews-safe views only. Resembles the live widget:
-     dark rounded tile, mini ring with the count inside, status line below. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- previewLayout (Android 12+ widget picker): the widget's own picture. RemoteViews-safe views only. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
-    android:gravity="center_horizontal"
-    android:orientation="vertical"
-    android:padding="10dp">
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <ImageView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/widget_preview_ring" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/widget_preview_count"
-            android:textColor="@color/widget_text"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-    </FrameLayout>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="@string/widget_preview_status"
-        android:textColor="@color/widget_text_secondary"
-        android:textSize="12sp" />
-</LinearLayout>
+    android:contentDescription="@null"
+    android:scaleType="fitCenter"
+    android:src="@drawable/widget_preview_arc" />

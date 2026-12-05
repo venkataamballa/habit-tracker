@@ -99,6 +99,9 @@ internal fun feelDue(shown: Set<String>, epoch: Long, gap: Int): Boolean {
 
 internal const val FEEL_ASK = "feelask:"
 
+/** Marker for the one-time home tip that offers a widget. */
+internal const val WIDGET_TIP = "widgettip"
+
 fun orbitState(h: HomeState): OrbitUiState {
     val r = h.report
     val epoch = h.today.toEpochDay()
@@ -155,6 +158,7 @@ fun orbitState(h: HomeState): OrbitUiState {
         },
         restToday = resting,
         feelDue = feelDue(h.prefs.shown, epoch, r.gap),
+        widgetTipDue = h.ritual == null && r.totalBeats >= 3 && WIDGET_TIP !in h.prefs.shown,
         restBefore = restBefore,
         warmth = TodayLine.warmth(r.dayNumber),
         welcomeDue = h.ring.isNotEmpty() && !r.todayLogged && "welcome:$epoch" !in h.prefs.shown,
@@ -229,6 +233,7 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                     onEndRest = viewModel::endPause,
                                     onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },
                                     onWeekSeen = { viewModel.markShown("week:${home.today.toEpochDay()}") },
+                                    onWidgetTipSeen = { viewModel.markShown(WIDGET_TIP) },
                                 ),
                                 cprEvent = cprEvent,
                                 seen = home.prefs.seen,

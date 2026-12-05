@@ -79,6 +79,8 @@ import app.heartbeat.core.HeartState
 import app.heartbeat.core.OrbitGeometry
 import app.heartbeat.core.Ritual
 import app.heartbeat.habit.CprEvent
+import app.heartbeat.habit.ui.common.WidgetChooser
+import app.heartbeat.habit.widget.WidgetPinning
 import app.heartbeat.habit.ui.theme.Accent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -120,6 +122,7 @@ class OrbitActions(
     val onEndRest: () -> Unit = {},
     val onWelcomeShown: () -> Unit = {},
     val onWeekSeen: () -> Unit = {},
+    val onWidgetTipSeen: () -> Unit = {},
 )
 
 /**
@@ -813,6 +816,27 @@ fun OrbitScreen(
     val week = state.week
     if (week != null && wake.value >= 1f && phase != CheckInPhase.RUNNING && noteDay == null && cprEvent == null) {
         WeekLookSheet(week = week, onDismiss = actions.onWeekSeen)
+    }
+    // One-time tip, a few beats in and right after logging: the app says a widget exists and offers it.
+    var widgetChoose by remember { mutableStateOf(false) }
+    val widgetOffer = remember { WidgetPinning.canOffer(context) }
+    if (state.widgetTipDue && widgetOffer && state.todayLogged && phase == CheckInPhase.SETTLED && !feelAsk && week == null && noteDay == null && cprEvent == null) {
+        WidgetTipSheet(
+            onChoose = {
+                actions.onWidgetTipSeen()
+                widgetChoose = true
+            },
+            onDismiss = actions.onWidgetTipSeen,
+        )
+    }
+    if (widgetChoose) {
+        WidgetChooser(
+            onPick = { style ->
+                widgetChoose = false
+                WidgetPinning.requestPin(context, style)
+            },
+            onDismiss = { widgetChoose = false },
+        )
     }
     if (showHeart) {
         YourHeartSheet(label = state.label, cpr = state.cprHeld, onDismiss = { showHeart = false })

@@ -71,4 +71,6 @@ data class OrbitUiState(
     val restBefore: Int = 0,
     /** The feel question may be asked today: at most twice a week, never two days running, plus the day after a miss. */
     val feelDue: Boolean = true,
+    /** The one-time "you can add a widget" tip has not been shown yet and there are a few beats already. */
+    val widgetTipDue: Boolean = false,
 )
