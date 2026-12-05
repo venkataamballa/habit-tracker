@@ -98,7 +98,14 @@ class FlowTest {
         compose.onAllNodes(hasSetTextAction())[0].performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Read 10 pages")) }
         pump()
         // One question per screen: the habit is required, the next three can be skipped, then Start.
+        val nextNodes = compose.onAllNodes(hasText("Next")).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        val probe = "next=" + nextNodes.map { n ->
+            "click=${SemanticsActions.OnClick in n.config},disabled=${SemanticsProperties.Disabled in n.config}"
+        } + " edit=" + compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .map { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
         tapText("Next")
+        pump(1500)
+        assertTrue("after Next: $probe q2=${has("When will you do it?")} q1=${has("What habit do you want to build?")}", has("When will you do it?"))
         repeat(3) { i ->
             waitFor("question ${i + 2}") { has("Skip for now") }
             shot("flow-01-setup-q${i + 2}")
