@@ -320,7 +320,6 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                                 )
                             }
                         }
-                        }
                     }
                 }
                 Dev.tools.Overlay(host)
