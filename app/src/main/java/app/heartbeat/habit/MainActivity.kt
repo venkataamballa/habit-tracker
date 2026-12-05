@@ -12,6 +12,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -39,6 +53,7 @@ import app.heartbeat.habit.data.AppClock
 import app.heartbeat.habit.dev.Dev
 import app.heartbeat.habit.dev.DevHost
 import app.heartbeat.habit.dev.DevOverrides
+import app.heartbeat.habit.ui.orbit.animationsOff
 import app.heartbeat.habit.reminder.ReminderNotifications
 import app.heartbeat.habit.ui.history.HistoryScreen
 import app.heartbeat.habit.ui.orbit.OrbitActions
@@ -204,93 +219,107 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                     MainUiState.Loading -> Unit
                     MainUiState.FirstRun -> FirstRunScreen(onDone = viewModel::saveHabit)
                     is MainUiState.Ready -> {
-                        val home = s.home
-                        host.home = home
+                        host.home = s.home
                         BackHandler(enabled = screen != Screen.Orbit) { viewModel.back() }
-                        when (val sc = screen) {
-                            Screen.Orbit -> OrbitScreen(
-                                state = orbitState(home),
-                                actions = OrbitActions(
-                                    onLog = { src -> viewModel.logToday(src) },
-                                    onUndo = viewModel::undoToday,
-                                    onFixDay = viewModel::fixDay,
-                                    onUndoFix = viewModel::undoFix,
-                                    onOpenStats = { viewModel.navigate(Screen.Stats) },
-                                    onOpenSettings = { viewModel.navigate(Screen.Settings) },
-                                    onOpenHistory = { viewModel.navigate(Screen.History) },
-                                    onOpenRitual = { r, replay -> viewModel.navigate(Screen.RitualScreen(r, replay)) },
-                                    onAnswerCheck = viewModel::answerCheck,
-                                    onDismissCheck = { viewModel.markShown("check:${home.today.toEpochDay()}") },
-                                    onKeepBeating = viewModel::keepBeating,
-                                    onNewHabit = viewModel::deleteHabit,
-                                    onDismissFullHeart = { viewModel.markShown("fullheart:${home.today.toEpochDay()}") },
-                                    onDismissQuiet = { viewModel.markShown("quiet:${home.today.toEpochDay()}") },
-                                    onCprEventDone = viewModel::cprEventDone,
+                        val still = remember(context) { animationsOff(context) } || DevOverrides.reducedMotion
+                        AnimatedContent(
+                            targetState = screen,
+                            transitionSpec = { screenTransition(initialState, targetState, still) },
+                            contentKey = { it::class },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "screen",
+                        ) { sc ->
+                            // A screen that is on its way out keeps the data it last showed, so it does not
+                            // jump to a new state (a finished revival, a deleted day) while it fades.
+                            val held = remember { arrayOf(s.home) }
+                            if (sc == screen) held[0] = s.home
+                            val home = held[0]
+                            when (sc) {
+                                Screen.Orbit -> OrbitScreen(
+                                    state = orbitState(home),
+                                    actions = OrbitActions(
+                                        onLog = { src -> viewModel.logToday(src) },
+                                        onUndo = viewModel::undoToday,
+                                        onFixDay = viewModel::fixDay,
+                                        onUndoFix = viewModel::undoFix,
+                                        onOpenStats = { viewModel.navigate(Screen.Stats) },
+                                        onOpenSettings = { viewModel.navigate(Screen.Settings) },
+                                        onOpenHistory = { viewModel.navigate(Screen.History) },
+                                        onOpenRitual = { r, replay -> viewModel.navigate(Screen.RitualScreen(r, replay)) },
+                                        onAnswerCheck = viewModel::answerCheck,
+                                        onDismissCheck = { viewModel.markShown("check:${home.today.toEpochDay()}") },
+                                        onKeepBeating = viewModel::keepBeating,
+                                        onNewHabit = viewModel::deleteHabit,
+                                        onDismissFullHeart = { viewModel.markShown("fullheart:${home.today.toEpochDay()}") },
+                                        onDismissQuiet = { viewModel.markShown("quiet:${home.today.toEpochDay()}") },
+                                        onCprEventDone = viewModel::cprEventDone,
+                                        onSeen = viewModel::markSeen,
+                                        onFeel = viewModel::setFeel,
+                                        onFeelAsked = { viewModel.markShown(FEEL_ASK + home.today.toEpochDay()) },
+                                        onRestToday = { viewModel.pause(1) },
+                                        onEndRest = viewModel::endPause,
+                                        onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },
+                                        onWeekSeen = { viewModel.markShown("week:${home.today.toEpochDay()}") },
+                                        onWidgetTipSeen = { viewModel.markShown(WIDGET_TIP) },
+                                    ),
+                                    cprEvent = cprEvent,
+                                    seen = home.prefs.seen,
+                                )
+                                is Screen.RitualScreen -> RitualHost(
+                                    ritual = sc.ritual,
+                                    replay = sc.replay,
+                                    home = home,
+                                    onRemember = viewModel::rememberPick,
+                                    onComplete = viewModel::completeRitual,
                                     onSeen = viewModel::markSeen,
-                                    onFeel = viewModel::setFeel,
-                                    onFeelAsked = { viewModel.markShown(FEEL_ASK + home.today.toEpochDay()) },
-                                    onRestToday = { viewModel.pause(1) },
-                                    onEndRest = viewModel::endPause,
-                                    onWelcomeShown = { viewModel.markShown("welcome:${home.today.toEpochDay()}") },
-                                    onWeekSeen = { viewModel.markShown("week:${home.today.toEpochDay()}") },
-                                    onWidgetTipSeen = { viewModel.markShown(WIDGET_TIP) },
-                                ),
-                                cprEvent = cprEvent,
-                                seen = home.prefs.seen,
-                            )
-                            is Screen.RitualScreen -> RitualHost(
-                                ritual = sc.ritual,
-                                replay = sc.replay,
-                                home = home,
-                                onRemember = viewModel::rememberPick,
-                                onComplete = viewModel::completeRitual,
-                                onSeen = viewModel::markSeen,
-                                onFixDay = viewModel::fixDay,
-                                onClose = { viewModel.navigate(Screen.Orbit) },
-                            )
-                            Screen.Stats -> StatsScreen(
-                                stats = home.stats,
-                                habitName = home.habit.name,
-                                home = home,
-                                onBack = { viewModel.back() },
-                            )
-                            Screen.History -> HistoryScreen(home = home, onBack = { viewModel.back() })
-                            Screen.Settings -> SettingsScreen(
-                                home = home,
-                                actions = SettingsActions(
-                                    onSave = viewModel::saveHabit,
-                                    onRestart = viewModel::restart,
-                                    onDelete = viewModel::deleteHabit,
+                                    onFixDay = viewModel::fixDay,
+                                    onClose = { viewModel.navigate(Screen.Orbit) },
+                                )
+                                Screen.Stats -> StatsScreen(
+                                    stats = home.stats,
+                                    habitName = home.habit.name,
+                                    home = home,
                                     onBack = { viewModel.back() },
-                                    onBeatScaleChange = viewModel::setBeatScale,
-                                    onLength = viewModel::setLength,
-                                    onOpenAppearance = { viewModel.navigate(Screen.Appearance) },
-                                    onOpenComeback = { viewModel.navigate(Screen.Comeback) },
-                                    onDayEnds = viewModel::setDayEndsHour,
-                                ),
-                            )
-                            Screen.Appearance -> AppearanceScreen(
-                                palette = home.prefs.palette,
-                                mode = home.prefs.mode,
-                                onChange = viewModel::setLook,
-                                onBack = { viewModel.back() },
-                            )
-                            Screen.FirstBeat -> app.heartbeat.habit.ui.moments.FirstBeatScreen(
-                                name = home.habit.name,
-                                lengthLine = home.report.dayLine.substringAfter(" of ", "").let { if (it.isEmpty()) "No end date" else "$it days, one beat at a time" },
-                                onLog = { viewModel.logToday() },
-                                onDone = { viewModel.navigate(Screen.Orbit) },
-                            )
-                            Screen.Comeback -> ComebackScreen(
-                                home = home,
-                                onRitualsOn = viewModel::setRitualsOn,
-                                onTapInstead = viewModel::setTapInsteadOfHold,
-                                onCprMoment = viewModel::setCprMoment,
-                                onPause = viewModel::pause,
-                                onEndPause = viewModel::endPause,
-                                onUnwell = viewModel::unwell,
-                                onBack = { viewModel.back() },
-                            )
+                                )
+                                Screen.History -> HistoryScreen(home = home, onBack = { viewModel.back() })
+                                Screen.Settings -> SettingsScreen(
+                                    home = home,
+                                    actions = SettingsActions(
+                                        onSave = viewModel::saveHabit,
+                                        onRestart = viewModel::restart,
+                                        onDelete = viewModel::deleteHabit,
+                                        onBack = { viewModel.back() },
+                                        onBeatScaleChange = viewModel::setBeatScale,
+                                        onLength = viewModel::setLength,
+                                        onOpenAppearance = { viewModel.navigate(Screen.Appearance) },
+                                        onOpenComeback = { viewModel.navigate(Screen.Comeback) },
+                                        onDayEnds = viewModel::setDayEndsHour,
+                                    ),
+                                )
+                                Screen.Appearance -> AppearanceScreen(
+                                    palette = home.prefs.palette,
+                                    mode = home.prefs.mode,
+                                    onChange = viewModel::setLook,
+                                    onBack = { viewModel.back() },
+                                )
+                                Screen.FirstBeat -> app.heartbeat.habit.ui.moments.FirstBeatScreen(
+                                    name = home.habit.name,
+                                    lengthLine = home.report.dayLine.substringAfter(" of ", "").let { if (it.isEmpty()) "No end date" else "$it days, one beat at a time" },
+                                    onLog = { viewModel.logToday() },
+                                    onDone = { viewModel.navigate(Screen.Orbit) },
+                                )
+                                Screen.Comeback -> ComebackScreen(
+                                    home = home,
+                                    onRitualsOn = viewModel::setRitualsOn,
+                                    onTapInstead = viewModel::setTapInsteadOfHold,
+                                    onCprMoment = viewModel::setCprMoment,
+                                    onPause = viewModel::pause,
+                                    onEndPause = viewModel::endPause,
+                                    onUnwell = viewModel::unwell,
+                                    onBack = { viewModel.back() },
+                                )
+                            }
+                        }
                         }
                     }
                 }
@@ -298,6 +327,34 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
             }
         }
     }
+}
+
+/** How deep a screen sits: home 0, its pages 1, their sub-pages 2. Revivals and the first beat are "moments". */
+private fun depth(s: Screen): Int? = when (s) {
+    Screen.Orbit -> 0
+    Screen.Stats, Screen.Settings, Screen.History -> 1
+    Screen.Appearance, Screen.Comeback -> 2
+    Screen.FirstBeat, is Screen.RitualScreen -> null
+}
+
+/**
+ * One transition for the whole app, so no screen cuts or snaps. Going deeper, the new page drifts in from the
+ * right while the old one fades; coming back, it mirrors. Moments (revivals, first beat) cross-fade with home,
+ * because their ring already sits exactly on the home ring.
+ */
+private fun screenTransition(from: Screen, to: Screen, still: Boolean): ContentTransform {
+    if (still) return (EnterTransition.None togetherWith ExitTransition.None)
+    val a = depth(from)
+    val b = depth(to)
+    val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val transform = if (a == null || b == null) {
+        fadeIn(tween(360, easing = LinearOutSlowInEasing)) togetherWith fadeOut(tween(360))
+    } else {
+        val dir = if (b >= a) 1 else -1
+        (fadeIn(tween(260, delayMillis = 60)) + slideInHorizontally(tween(320, easing = ease)) { dir * it / 9 }) togetherWith
+            (fadeOut(tween(140)) + slideOutHorizontally(tween(320, easing = ease)) { -dir * it / 14 })
+    }
+    return transform.using(SizeTransform(clip = false) { _, _ -> snap() })
 }
 
 private fun screenTitle(s: Screen): String = when (s) {
