@@ -25,6 +25,7 @@ import app.heartbeat.habit.MainActivity
 import app.heartbeat.habit.data.AppClock
 import app.heartbeat.habit.data.Habit
 import app.heartbeat.habit.data.ServiceLocator
+import app.heartbeat.habit.ui.setup.SetupTrail
 import app.heartbeat.habit.ui.theme.Palettes
 import app.heartbeat.habit.ui.theme.ThemeState
 import kotlinx.coroutines.flow.first
@@ -105,7 +106,7 @@ class FlowTest {
             .map { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
         tapText("Next")
         pump(1500)
-        assertTrue("trail=${app.heartbeat.habit.ui.setup.SetupTrail.log} after Next: $probe q2=${has("When will you do it?")} q1=${has("What habit do you want to build?")}", has("When will you do it?"))
+        assertTrue("trail=${SetupTrail.log} after Next: $probe q2=${has("When will you do it?")} q1=${has("What habit do you want to build?")}", has("When will you do it?"))
         repeat(3) { i ->
             waitFor("question ${i + 2}") { has("Skip for now") }
             shot("flow-01-setup-q${i + 2}")
