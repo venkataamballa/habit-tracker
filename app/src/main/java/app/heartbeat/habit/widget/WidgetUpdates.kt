@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Redraw every placed Heartbeat widget. */
 suspend fun refreshWidgets(context: Context) {
     HeartbeatWidget().updateAll(context.applicationContext)
+    HeartbeatBigWidget().updateAll(context.applicationContext)
 }
 
 /** Hooks widget refresh onto [ServiceLocator]'s data-change listeners. Call once from Application.onCreate. */
@@ -33,6 +34,17 @@ object WidgetUpdates {
                     Log.w(TAG, "Widget refresh failed", e)
                 }
             }
+        }
+    }
+}
+
+/** Fire-and-forget widget refresh (dev panel, settings). */
+fun refreshWidgetsAsync(context: Context) {
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        try {
+            refreshWidgets(context)
+        } catch (e: Exception) {
+            Log.w("WidgetUpdates", "Widget refresh failed", e)
         }
     }
 }

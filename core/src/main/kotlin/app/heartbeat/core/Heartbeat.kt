@@ -6,8 +6,22 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 
-/** One logged day. [fixedLater] is true when a missed day was marked done afterwards. */
-data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false)
+/**
+ * One logged day. [fixedLater] is true when a missed day was marked done afterwards.
+ * [source] says how it was logged: "tap", a ritual key ("pluck", "breathe", ...), "notification", "widget",
+ * "backfill" or "dev". Rituals read it (Recovering starts after a Breathe or Lantern beat).
+ */
+data class BeatLog(val date: LocalDate, val fixedLater: Boolean = false, val source: String = SOURCE_TAP) {
+    companion object {
+        const val SOURCE_TAP = "tap"
+        const val SOURCE_BACKFILL = "backfill"
+        const val SOURCE_NOTIFICATION = "notification"
+        const val SOURCE_WIDGET = "widget"
+
+        /** "I did the small version": counts like any beat, drawn shorter. */
+        const val SOURCE_SMALL = "small"
+    }
+}
 
 /** How a single day is drawn. */
 enum class DayKind {
@@ -19,6 +33,20 @@ enum class DayKind {
 
     /** Today, not logged yet: a dotted gap with a blinking dot. */
     PENDING,
+
+    /**
+     * A missed past day saved with a CPR (see [HeartRules]). NOT a done day: excluded from total beats and
+     * from the hit-rate numerator, but counted as a day. It BRIDGES the streak: the streak continues through
+     * it without adding to it, so the next beat's position (and height) is the previous beat's + 1.
+     * Drawn as a small beat ([Heartbeat.REVIVED_HEIGHT]) in the CPR colour.
+     */
+    REVIVED,
+
+    /**
+     * A paused day (Paused days / "I was unwell"): not a miss. Like [REVIVED] it bridges the streak without
+     * adding to it, and it is left out of the hit rate.
+     */
+    PAUSED,
 }
 
 /** Long-streak stage of a single beat, by its position in its streak. */
@@ -39,9 +67,9 @@ enum class Tier {
 data class Day(
     val date: LocalDate,
     val kind: DayKind,
-    /** 1-based position of this beat inside its streak; 0 for skipped / pending days. */
+    /** 1-based position of this beat inside its streak; 0 for skipped / pending / revived days. */
     val streakPosition: Int,
-    /** Spike height as a fraction of full height (0 for skipped / pending days). */
+    /** Spike height as a fraction of full height (0 for skipped / pending; [Heartbeat.REVIVED_HEIGHT] for revived). */
     val height: Float,
     val tier: Tier?,
     val fixedLater: Boolean,
@@ -52,6 +80,12 @@ data class Day(
 object Heartbeat {
     /** Days shown on the Orbit ring. */
     const val RING_DAYS = 30
+
+    /** Spike height of a revived day: the smallest beat. */
+    const val REVIVED_HEIGHT = 0.35f
+
+    /** A small-version beat is drawn at this share of its normal height. */
+    const val SMALL_SCALE = 0.55f
 
     /** Beat height grows over the first 7 beats of a streak, then caps at full height. */
     fun beatHeight(streakPosition: Int): Float {
@@ -76,23 +110,43 @@ object Heartbeat {
     /**
      * Every day of the journey from [start] to [today] inclusive, oldest first.
      * Logs outside that range are ignored. If [today] is before [start] the list is empty.
+     *
+     * [revived]: dates saved with a CPR. Walking the journey in order, a CPR is earned at every
+     * [HeartRules.CPR_EVERY]th streak position (bank capped at [HeartRules.MAX_CPR]) and spent by each revived
+     * day. A revived date is honoured only if it is an unlogged past day and a CPR is banked at that point;
+     * otherwise it stays SKIPPED. A logged date is always a BEAT (no CPR spent); today is never revived.
      */
-    fun days(start: LocalDate, logs: Collection<BeatLog>, today: LocalDate): List<Day> {
+    fun days(
+        start: LocalDate,
+        logs: Collection<BeatLog>,
+        today: LocalDate,
+        revived: Set<LocalDate> = emptySet(),
+        paused: Set<LocalDate> = emptySet(),
+    ): List<Day> {
         if (today.isBefore(start)) return emptyList()
         val byDate = logs.associateBy { it.date }
         val out = ArrayList<Day>()
         var pos = 0
+        var bank = 0
         var d = start
         while (!d.isAfter(today)) {
             val log = byDate[d]
             if (log != null) {
                 pos++
-                out += Day(d, DayKind.BEAT, pos, beatHeight(pos), tier(pos), log.fixedLater, milestone(pos))
+                if (pos % HeartRules.CPR_EVERY == 0) bank = min(HeartRules.MAX_CPR, bank + 1)
+                val h = beatHeight(pos) * (if (log.source == BeatLog.SOURCE_SMALL) SMALL_SCALE else 1f)
+                out += Day(d, DayKind.BEAT, pos, h, tier(pos), log.fixedLater, milestone(pos))
+            } else if (d == today) {
+                // A pending today does not break the running streak.
+                out += Day(d, DayKind.PENDING, 0, 0f, null, false, null)
+            } else if (d in paused) {
+                out += Day(d, DayKind.PAUSED, 0, 0f, null, false, null)
+            } else if (d in revived && bank > 0) {
+                bank--
+                out += Day(d, DayKind.REVIVED, 0, REVIVED_HEIGHT, null, false, null)
             } else {
-                // A pending today does not break the running streak; a skipped past day does.
-                val kind = if (d == today) DayKind.PENDING else DayKind.SKIPPED
-                if (kind == DayKind.SKIPPED) pos = 0
-                out += Day(d, kind, 0, 0f, null, false, null)
+                pos = 0
+                out += Day(d, DayKind.SKIPPED, 0, 0f, null, false, null)
             }
             d = d.plusDays(1)
         }
@@ -114,7 +168,7 @@ data class WeekdayStat(val done: Int, val total: Int) {
 data class Stats(
     /** Total beats in the whole journey (the big number on Orbit). */
     val totalBeats: Int,
-    /** Running streak. A pending today does not break it. */
+    /** Running streak. A pending today does not break it; a revived day bridges it without adding. */
     val currentStreak: Int,
     val bestStreak: Int,
     /** done / counted days. Today counts only once it is logged. 0..1 */
@@ -133,18 +187,18 @@ object StatsCalculator {
 
     fun compute(days: List<Day>, journeyLength: Int = JOURNEY_DAYS): Stats {
         val beats = days.count { it.kind == DayKind.BEAT }
-        val counted = days.count { it.kind != DayKind.PENDING }
+        val counted = days.count { it.kind != DayKind.PENDING && it.kind != DayKind.PAUSED }
         var best = 0
         var run = 0
         for (d in days) {
             when (d.kind) {
                 DayKind.BEAT -> { run++; best = max(best, run) }
                 DayKind.SKIPPED -> run = 0
-                DayKind.PENDING -> Unit
+                DayKind.PENDING, DayKind.REVIVED, DayKind.PAUSED -> Unit // bridges: keeps the run, adds nothing
             }
         }
         val byWeekday = DayOfWeek.values().associateWith { dow ->
-            val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING }
+            val ofDay = days.filter { it.date.dayOfWeek == dow && it.kind != DayKind.PENDING && it.kind != DayKind.PAUSED }
             WeekdayStat(ofDay.count { it.kind == DayKind.BEAT }, ofDay.size)
         }
         // Capped: a start picked up to 364 days back must never read "Day 366 of 365".

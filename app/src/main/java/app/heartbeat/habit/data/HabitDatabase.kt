@@ -13,6 +13,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** The one habit, always stored as row id = [HabitEntity.SINGLE_ID]. */
@@ -24,6 +26,16 @@ data class HabitEntity(
     @ColumnInfo(name = "start_date") val startDate: Long,
     /** Minutes after local midnight, or null for no reminder. */
     @ColumnInfo(name = "reminder_minutes") val reminderMinutes: Int?,
+    /** "After I…" (the cue), optional. */
+    val cue: String? = null,
+    /** "On a hard day, the least that counts is…", optional. */
+    val smallest: String? = null,
+    /** "Why this matters", optional. */
+    val why: String? = null,
+    /** Habit length in days; null = no end date. */
+    @ColumnInfo(name = "length_days") val lengthDays: Int? = null,
+    /** Epoch day the current heart began (Ember); null = the start date. */
+    @ColumnInfo(name = "heart_start") val heartStart: Long? = null,
 ) {
     companion object {
         const val SINGLE_ID = 1
@@ -36,6 +48,18 @@ data class BeatLogEntity(
     /** LocalDate.toEpochDay(). */
     @PrimaryKey val date: Long,
     @ColumnInfo(name = "fixed_later") val fixedLater: Boolean,
+    /** How it was logged (core BeatLog.source); null = a plain tap (rows from version 1). */
+    val source: String? = null,
+)
+
+/** One automaticity check (four SRBAI answers, 1..7), keyed by the date it was answered. */
+@Entity(tableName = "automaticity")
+data class AutomaticityEntity(
+    @PrimaryKey val date: Long,
+    val a1: Int,
+    val a2: Int,
+    val a3: Int,
+    val a4: Int,
 )
 
 @Dao
@@ -46,12 +70,18 @@ abstract class HabitDao {
     @Query("SELECT * FROM beat_log ORDER BY date ASC")
     abstract fun logs(): Flow<List<BeatLogEntity>>
 
+    @Query("SELECT * FROM automaticity ORDER BY date ASC")
+    abstract fun checks(): Flow<List<AutomaticityEntity>>
+
     @Upsert
     abstract suspend fun upsertHabit(habit: HabitEntity)
 
     /** Returns -1 when the day was already logged (row kept as is). */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertLog(log: BeatLogEntity): Long
+
+    @Upsert
+    abstract suspend fun upsertCheck(check: AutomaticityEntity)
 
     /** Returns the number of rows removed (0 or 1). */
     @Query("DELETE FROM beat_log WHERE date = :date")
@@ -60,8 +90,17 @@ abstract class HabitDao {
     @Query("DELETE FROM beat_log")
     abstract suspend fun deleteAllLogs()
 
-    @Query("UPDATE habit SET start_date = :startDate WHERE id = 1")
+    @Query("DELETE FROM automaticity")
+    abstract suspend fun deleteAllChecks()
+
+    @Query("DELETE FROM habit")
+    abstract suspend fun deleteHabitRow()
+
+    @Query("UPDATE habit SET start_date = :startDate, heart_start = NULL WHERE id = 1")
     abstract suspend fun setStartDate(startDate: Long)
+
+    @Query("UPDATE habit SET heart_start = :heartStart WHERE id = 1")
+    abstract suspend fun setHeartStart(heartStart: Long?)
 
     @Query("SELECT EXISTS(SELECT 1 FROM beat_log WHERE date = :date)")
     abstract suspend fun isLogged(date: Long): Boolean
@@ -69,18 +108,53 @@ abstract class HabitDao {
     @Transaction
     open suspend fun restart(startDate: Long) {
         deleteAllLogs()
+        deleteAllChecks()
         setStartDate(startDate)
+    }
+
+    @Transaction
+    open suspend fun deleteEverything() {
+        deleteAllLogs()
+        deleteAllChecks()
+        deleteHabitRow()
     }
 }
 
-@Database(entities = [HabitEntity::class, BeatLogEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [HabitEntity::class, BeatLogEntity::class, AutomaticityEntity::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class HabitDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
 
     companion object {
-        private const val NAME = "heartbeat.db"
+        const val NAME = "heartbeat.db"
 
-        fun build(context: Context): HabitDatabase =
-            Room.databaseBuilder(context.applicationContext, HabitDatabase::class.java, NAME).build()
+        /** Kept apart from real data while developer mode is on (debug builds only). */
+        const val DEV_NAME = "heartbeat-dev.db"
+
+        /** v1 (POC) -> v2: cue / smallest / why, habit length, Ember heart start, beat source, automaticity. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habit ADD COLUMN cue TEXT")
+                db.execSQL("ALTER TABLE habit ADD COLUMN smallest TEXT")
+                db.execSQL("ALTER TABLE habit ADD COLUMN why TEXT")
+                db.execSQL("ALTER TABLE habit ADD COLUMN length_days INTEGER")
+                db.execSQL("ALTER TABLE habit ADD COLUMN heart_start INTEGER")
+                // POC habits were 365-day journeys.
+                db.execSQL("UPDATE habit SET length_days = 365")
+                db.execSQL("ALTER TABLE beat_log ADD COLUMN source TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `automaticity` (`date` INTEGER NOT NULL, `a1` INTEGER NOT NULL, " +
+                        "`a2` INTEGER NOT NULL, `a3` INTEGER NOT NULL, `a4` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+                )
+            }
+        }
+
+        fun build(context: Context, name: String = NAME): HabitDatabase =
+            Room.databaseBuilder(context.applicationContext, HabitDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

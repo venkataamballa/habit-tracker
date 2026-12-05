@@ -7,7 +7,7 @@ import kotlin.math.sin
  * Simplified ring geometry for small renderings (the home-screen widget bitmap).
  * Slots run CLOCKWISE from 6 o'clock in screen coordinates (y down), one slot per day,
  * [Heartbeat.RING_DAYS] slots in a full circle. Beats are spikes out of the ring,
- * skipped days are short arcs, today-pending is a gap with a dot.
+ * skipped days are short arcs, today-pending is a gap with a dot, revived days are small beats ([Kind.REVIVED]).
  */
 object MiniRing {
     /** Beat keypoints (fraction of slot, outward fraction of amplitude), from the brief. */
@@ -16,7 +16,7 @@ object MiniRing {
         0.56f to -0.28f, 0.61f to 0f, 0.72f to 0.22f, 0.83f to 0f, 1f to 0f,
     )
 
-    enum class Kind { BEAT, SKIPPED, PENDING_SLOT }
+    enum class Kind { BEAT, SKIPPED, PENDING_SLOT, REVIVED }
 
     /** A polyline in pixels: x0, y0, x1, y1, ... */
     data class Stroke(val kind: Kind, val dayIndex: Int, val points: FloatArray)
@@ -61,7 +61,7 @@ object MiniRing {
 
         days.forEachIndexed { k, day ->
             when (day.kind) {
-                DayKind.BEAT -> {
+                DayKind.BEAT, DayKind.REVIVED -> {
                     val a = amplitude * day.height
                     val pts = ArrayList<Float>()
                     val start = point(cx, cy, k * sl, radius)
@@ -78,13 +78,15 @@ object MiniRing {
                         prevF = f
                         prevV = v
                     }
-                    strokes += Stroke(Kind.BEAT, k, pts.toFloatArray())
+                    val kind = if (day.kind == DayKind.REVIVED) Kind.REVIVED else Kind.BEAT
+                    strokes += Stroke(kind, k, pts.toFloatArray())
                 }
                 DayKind.SKIPPED -> {
                     val pts = ArrayList<Float>()
                     arcPoints(pts, k, 0.27f, 0.73f, includeFirst = true)
                     strokes += Stroke(Kind.SKIPPED, k, pts.toFloatArray())
                 }
+                DayKind.PAUSED -> Unit
                 DayKind.PENDING -> {
                     val pts = ArrayList<Float>()
                     arcPoints(pts, k, 0.1f, 0.9f, includeFirst = true)

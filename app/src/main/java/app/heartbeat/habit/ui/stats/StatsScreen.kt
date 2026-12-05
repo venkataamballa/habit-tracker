@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import app.heartbeat.core.Stats
 import app.heartbeat.core.StatsFormat
 import app.heartbeat.core.WeekdayBar
+import app.heartbeat.habit.HomeState
 import app.heartbeat.habit.ui.common.BackButton
 import app.heartbeat.habit.ui.theme.Accent
 import java.time.format.TextStyle as DayTextStyle
@@ -37,7 +38,7 @@ import java.util.Locale
  * Insets are applied by the root, so no system-bar padding here.
  */
 @Composable
-fun StatsScreen(stats: Stats, habitName: String, onBack: () -> Unit) {
+fun StatsScreen(stats: Stats, habitName: String, home: HomeState? = null, onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -57,7 +58,7 @@ fun StatsScreen(stats: Stats, habitName: String, onBack: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "Day ${stats.dayNumber} of ${stats.journeyLength}",
+                text = home?.report?.dayLine ?: "Day ${stats.dayNumber} of ${stats.journeyLength}",
                 color = Accent.textSecondary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(end = 16.dp),
@@ -100,6 +101,10 @@ fun StatsScreen(stats: Stats, habitName: String, onBack: () -> Unit) {
             Text("Done by weekday", color = Accent.textSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             WeekdayChart(stats)
+            Spacer(Modifier.height(40.dp))
+
+            // 5 · Your heart
+            if (home != null) HeartGroup(home)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -129,13 +134,14 @@ private fun HitRate(stats: Stats) {
 }
 
 @Composable
-private fun Figure(value: String, label: String, highlight: Boolean, modifier: Modifier = Modifier) {
+private fun Figure(value: String, label: String, highlight: Boolean, modifier: Modifier = Modifier, size: Int = 32) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             color = if (highlight) Accent.accent else Accent.text,
-            fontSize = 32.sp,
+            fontSize = size.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
         Text(label, color = Accent.textSecondary, fontSize = 13.sp)
     }
@@ -192,6 +198,31 @@ private fun WeekdayChart(stats: Stats) {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+}
+
+/** Heart facts: badge, CPR held, comebacks made, and the habit-strength check trend. */
+@Composable
+private fun HeartGroup(home: HomeState) {
+    val comebacks = home.logs.count { it.source !in setOf("tap", "backfill", "notification", "widget", "pacemaker") }
+    Text("Your heart", color = Accent.textSecondary, fontSize = 13.sp)
+    Spacer(Modifier.height(16.dp))
+    Row(Modifier.fillMaxWidth()) {
+        Figure(value = home.report.label.label, label = "heart", highlight = true, modifier = Modifier.weight(1.4f), size = 20)
+        Figure(value = home.report.cprHeld.toString(), label = "CPR held", highlight = false, modifier = Modifier.weight(1f))
+        Figure(value = home.prefs.revived.size.toString(), label = "CPR used", highlight = false, modifier = Modifier.weight(1f))
+        Figure(value = comebacks.toString(), label = if (comebacks == 1) "recovery" else "recoveries", highlight = false, modifier = Modifier.weight(1f))
+    }
+    if (home.checks.isNotEmpty()) {
+        Spacer(Modifier.height(24.dp))
+        Text("How automatic it feels", color = Accent.textSecondary, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        home.checks.sortedBy { it.date }.forEach { c ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(c.date.toString(), color = Accent.textSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("${(c.score * 100).toInt()}%", color = Accent.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

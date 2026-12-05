@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -43,43 +42,63 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.heartbeat.core.BeatScale
 import app.heartbeat.core.ReminderMath
 import app.heartbeat.habit.data.Habit
+import app.heartbeat.habit.HomeState
+import app.heartbeat.habit.BuildConfigInfo
+import app.heartbeat.habit.dev.Dev
+import app.heartbeat.core.HabitLength
+import app.heartbeat.habit.ui.theme.ThemeMode
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import app.heartbeat.habit.ui.common.BackButton
 import app.heartbeat.habit.ui.theme.Accent
 import app.heartbeat.habit.widget.WidgetPinning
 import java.time.LocalTime
 
+/** Everything Settings can ask the app to do. */
+class SettingsActions(
+    val onSave: (Habit) -> Unit = {},
+    val onRestart: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onBeatScaleChange: (Float) -> Unit = {},
+    val onLength: (Int?) -> Unit = {},
+    val onOpenAppearance: () -> Unit = {},
+    val onOpenComeback: () -> Unit = {},
+    val onDayEnds: (Int) -> Unit = {},
+)
+
 /**
- * Settings, four groups: header · habit (name, reminder, Save) · look (beat strength, home-screen widget) ·
- * restart. Insets are applied by the root.
- *
- * Beat strength is applied live and persisted when the slider is released (no Save needed);
- * name and reminder are saved with the Save button.
+ * Settings: habit (name, cue, smallest version, why, reminder, Save) · How long · look (Appearance, beat
+ * strength, widget) · Comeback rituals · start over (Restart, Delete habit) · version (tap 7 times in a debug
+ * build for developer mode). Insets are applied by the root.
  */
 @Composable
-fun SettingsScreen(
-    habit: Habit,
-    onSave: (Habit) -> Unit,
-    onRestart: () -> Unit,
-    onBack: () -> Unit,
-    beatScale: Float = BeatScale.DEFAULT,
-    onBeatScaleChange: (Float) -> Unit = {},
-) {
+fun SettingsScreen(home: HomeState, actions: SettingsActions) {
+    val habit = home.habit
+    val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf(habit.name) }
+    var cue by rememberSaveable { mutableStateOf(habit.cue.orEmpty()) }
+    var smallest by rememberSaveable { mutableStateOf(habit.smallest.orEmpty()) }
+    var why by rememberSaveable { mutableStateOf(habit.why.orEmpty()) }
     var reminder by rememberSaveable { mutableStateOf(habit.reminderTime) }
     var lastReminder by rememberSaveable { mutableStateOf(habit.reminderTime ?: ReminderMath.DEFAULT_TIME) }
     var showTime by rememberSaveable { mutableStateOf(false) }
+    var showLength by rememberSaveable { mutableStateOf(false) }
+    var showDayEnds by rememberSaveable { mutableStateOf(false) }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
-    // The Save action is derived from saved state, so it survives rotation during the permission dialog.
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var versionTaps by rememberSaveable { mutableIntStateOf(0) }
     val gate = rememberNotificationGate(hintBeforeAsking = true) {
-        onSave(habit.copy(name = name.trim(), reminderTime = reminder))
+        actions.onSave(habit.copy(name = name.trim(), reminderTime = reminder, cue = cue, smallest = smallest, why = why))
     }
 
-    val changed = name.trim() != habit.name || reminder != habit.reminderTime
+    val changed = name.trim() != habit.name || reminder != habit.reminderTime ||
+        cue.trim() != habit.cue.orEmpty() || smallest.trim() != habit.smallest.orEmpty() || why.trim() != habit.why.orEmpty()
 
     Column(Modifier.fillMaxSize().padding(8.dp)) {
-        // 1 · Header
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack)
+            BackButton(actions.onBack)
             Text("Settings", color = Accent.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
 
@@ -89,11 +108,13 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            Spacer(Modifier.height(24.dp))
-
-            // 2 · Habit
+            Spacer(Modifier.height(16.dp))
             HabitNameField(value = name, onValueChange = { name = it })
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            OptionalField("After I…", "e.g. after dinner", cue) { cue = it }
+            OptionalField("On a hard day, the least that counts is…", "e.g. one page", smallest) { smallest = it }
+            OptionalField("Why this matters", "Optional", why) { why = it }
+            Spacer(Modifier.height(8.dp))
             ReminderRow(
                 time = reminder,
                 lastTime = lastReminder,
@@ -101,29 +122,67 @@ fun SettingsScreen(
                 onChange = { reminder = it },
                 notificationsOff = gate.blocked(reminder),
             )
-            Spacer(Modifier.height(16.dp))
-            AccentButton(
-                text = "Save",
-                enabled = changed && name.isNotBlank(),
-                onClick = { gate.request(reminder) },
-            )
+            Spacer(Modifier.height(12.dp))
+            AccentButton(text = "Save", enabled = changed && name.isNotBlank(), onClick = { gate.request(reminder) })
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(28.dp))
+            SettingRow(label = "How long", value = HabitLength.title(habit.lengthDays), onClick = { showLength = true })
+            Caption(home.report.dayLine + if (home.report.effectiveLength != null && home.report.effectiveLength != habit.lengthDays) " (paused days move the end back)" else "")
 
-            // 3 · Look: beat strength + home-screen widget
-            BeatStrength(initial = beatScale, onChange = onBeatScaleChange)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
+            SettingRow(label = "Day ends at", value = dayEndsLabel(home.prefs.dayEndsHour), onClick = { showDayEnds = true })
+            Caption(if (home.prefs.dayEndsHour == 0) "A new day starts at midnight." else "A beat logged before ${dayEndsLabel(home.prefs.dayEndsHour)} still counts for the evening before.")
+
+            Spacer(Modifier.height(28.dp))
+            SettingRow(label = "Appearance", value = appearanceLabel(home.prefs.palette, home.prefs.mode), onClick = actions.onOpenAppearance)
+            BeatStrength(initial = home.prefs.beatScale, onChange = actions.onBeatScaleChange)
+            Spacer(Modifier.height(4.dp))
             AddWidgetRow()
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(20.dp))
+            SettingRow(
+                label = "Revivals",
+                value = if (home.prefs.ritualsOn) "On" else "Off",
+                onClick = actions.onOpenComeback,
+            )
+            Caption("Revivals, CPR moment, tap instead of hold, paused days.")
 
-            // 4 · Restart
+            Spacer(Modifier.height(32.dp))
             Text("Start over", color = Accent.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(4.dp))
-            Caption("Clears every beat and begins a new 365-day journey from today.")
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { confirmRestart = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Restart the journey", color = Accent.skipped, fontSize = 15.sp)
+            Caption("Restart clears every beat and begins again from today. Delete removes the habit completely.")
+            Row {
+                TextButton(onClick = { confirmRestart = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Restart the journey", color = Accent.skipped, fontSize = 15.sp)
+                }
+                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Delete habit", color = Accent.skipped, fontSize = 15.sp)
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            val version = remember { BuildConfigInfo.version(context) }
+            Text(
+                "Heartbeat $version",
+                color = Accent.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clickable { versionTaps++ }
+                    .padding(vertical = 8.dp),
+            )
+            if (Dev.tools.available && (versionTaps >= 7 || Dev.tools.isOn(context))) {
+                val on = Dev.tools.isOn(context)
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Developer mode", color = Accent.text, fontSize = 15.sp)
+                        Caption("Debug build only. Uses its own test data; turning it on or off restarts the app.")
+                    }
+                    Switch(
+                        checked = on,
+                        onCheckedChange = { Dev.tools.setOn(context, it) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Accent.accent, checkedThumbColor = Accent.onAccent),
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -140,32 +199,48 @@ fun SettingsScreen(
             },
         )
     }
-
+    if (showDayEnds) {
+        DayEndsDialog(current = home.prefs.dayEndsHour, onPick = { showDayEnds = false; actions.onDayEnds(it) }, onDismiss = { showDayEnds = false })
+    }
+    if (showLength) {
+        HowLongDialog(
+            current = habit.lengthDays,
+            dayNumber = home.report.dayNumber,
+            onPick = {
+                actions.onLength(it)
+                showLength = false
+            },
+            onDismiss = { showLength = false },
+        )
+    }
     if (confirmRestart) {
-        AlertDialog(
-            onDismissRequest = { confirmRestart = false },
-            containerColor = Accent.surface,
-            title = { Text("Restart the journey?", color = Accent.text) },
-            text = {
-                Text(
-                    "Every beat so far is cleared and day 1 starts today. This can't be undone.",
-                    color = Accent.textSecondary,
-                )
+        ConfirmDialog(
+            title = "Restart the journey?",
+            text = "Every beat so far is cleared and day 1 starts today. This can't be undone.",
+            confirm = "Restart",
+            onConfirm = {
+                confirmRestart = false
+                actions.onRestart()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRestart = false
-                    onRestart()
-                }) { Text("Restart", color = Accent.accent) }
+            onDismiss = { confirmRestart = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = "Delete this habit?",
+            text = "The habit, every beat and its reminder are removed, and you start again from the beginning. This can't be undone.",
+            confirm = "Delete",
+            onConfirm = {
+                confirmDelete = false
+                actions.onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmRestart = false }) {
-                    Text("Keep going", color = Accent.textSecondary)
-                }
-            },
+            onDismiss = { confirmDelete = false },
         )
     }
 }
+
+internal fun appearanceLabel(palette: String, mode: String): String =
+    (if (palette == "neon") "Neon green" else "Amber") + " · " + ThemeMode.ofKey(mode).title
 
 /** "Beat strength" slider with a live preview of one beat at that strength. */
 @Composable
