@@ -162,6 +162,79 @@ class AppSmokeTest {
 
     // ---- helpers ----
 
+    /**
+     * Colour review: the real screens in each of the four looks, as they are now and with the proposed colour
+     * changes (which live only in this test until they are agreed). Saved at half size as look-<look>-<now|new>-<screen>.png.
+     */
+    @Test fun colourLooks() {
+        fun c(v: Long) = androidx.compose.ui.graphics.Color(v)
+        val looks = listOf(
+            Triple("amber-dark", Palettes.Amber, Palettes.Amber.copy(lineStrong = c(0xFF4C566C), gold = c(0xFF5FD4B8))),
+            Triple(
+                "amber-light", Palettes.AmberLight,
+                Palettes.AmberLight.copy(
+                    accent = c(0xFF9A5600), highlight = c(0xFF8A4C00), highlight2 = c(0xFF7A4200), highlight3 = c(0xFF663600),
+                    dim = c(0xFFB27A30), dim2 = c(0xFFBC9150), lineStrong = c(0xFFA99A80), skipped = c(0xFF3D6893), gold = c(0xFF0F7C6C),
+                ),
+            ),
+            Triple("neon-dark", Palettes.NeonGreen, Palettes.NeonGreen.copy(accent = c(0xFF5CEB7C), lineStrong = c(0xFF45584D))),
+            Triple(
+                "neon-light", Palettes.NeonGreenLight,
+                Palettes.NeonGreenLight.copy(
+                    accent = c(0xFF0A7A2B), highlight = c(0xFF086B25), highlight2 = c(0xFF065A1F), highlight3 = c(0xFF044A18),
+                    dim = c(0xFF35904F), dim2 = c(0xFF55A56E), lineStrong = c(0xFF9DB0A3), skipped = c(0xFFC2305F), gold = c(0xFF8A6D00),
+                ),
+            ),
+        )
+        val days = pattern(18, "GRGGGGGGGRGGGGRGR-")
+        val saved = today.minusDays(8)
+        fun homeOf(logged: List<LocalDate>) = HomeBuilder.build(
+            Habit("Read 20 pages", today.minusDays(17), LocalTime.of(20, 0), cue = "After dinner", smallest = "One page", why = "I want to read more"),
+            logged.map { BeatLog(it) },
+            emptyList(),
+            PrefsState(revived = mapOf(saved to "kintsugi")),
+            today,
+        )
+        val waiting = homeOf(days)
+        val done = homeOf(days + today)
+        val long = home(today.minusDays(70), (1L..70L).filter { it % 5 != 0L }.map { today.minusDays(it) })
+        val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
+            "home" to { OrbitScreen(state = orbitState(waiting), actions = OrbitActions()) },
+            "home-done" to { OrbitScreen(state = orbitState(done), actions = OrbitActions()) },
+            "stats" to { StatsScreen(waiting.stats, waiting.habit.name, waiting, onBack = {}) },
+            "history" to { HistoryScreen(long, onBack = {}) },
+            "settings" to { SettingsScreen(waiting, SettingsActions()) },
+            "revivals" to { ComebackScreen(waiting, onRitualsOn = {}, onTapInstead = {}, onCprMoment = {}, onPause = {}, onEndPause = {}, onUnwell = {}, onBack = {}) },
+            "setup" to { FirstRunScreen(onDone = {}) },
+        )
+        val index = androidx.compose.runtime.mutableStateOf(0)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Surface(Modifier.fillMaxSize(), color = Accent.background, contentColor = Accent.text) {
+                androidx.compose.runtime.key(index.value, Accent) { Box(Modifier.fillMaxSize()) { screens[index.value % screens.size].second() } }
+            }
+        }
+        for ((look, now, next) in looks) {
+            for ((tag, pal) in listOf("now" to now, "new" to next)) {
+                screens.forEachIndexed { i, (name, _) ->
+                    ThemeState.palette = pal
+                    index.value = i
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    compose.mainClock.advanceTimeBy(2_500)
+                    val view = compose.activity.window.decorView
+                    val full = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(full))
+                    val half = Bitmap.createScaledBitmap(full, full.width / 2, full.height / 2, true)
+                    val dir = File("build/screens").apply { mkdirs() }
+                    File(dir, "look-$look-$tag-$name.png").outputStream().use { half.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    full.recycle()
+                    half.recycle()
+                }
+            }
+        }
+        ThemeState.palette = Palettes.Amber
+    }
+
     /** 'G' = logged, 'R' = missed, '-' = today pending; index 0 = oldest day. */
     private fun pattern(n: Int, p: String): List<LocalDate> =
         (0 until n).filter { p[it] == 'G' }.map { today.minusDays((n - 1 - it).toLong()) }
