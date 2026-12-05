@@ -81,7 +81,9 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
     }
 
     var step by rememberSaveable { mutableStateOf(0) }
-    androidx.activity.compose.BackHandler(enabled = step > 0) { step = (step - 1).coerceAtLeast(0) }
+    androidx.activity.compose.BackHandler(enabled = step > 0) { SetupTrail.log += "B "; step = (step - 1).coerceAtLeast(0) }
+    androidx.compose.runtime.SideEffect { SetupTrail.log += "c$step " }
+    androidx.compose.runtime.DisposableEffect(Unit) { SetupTrail.log += "IN "; onDispose { SetupTrail.log += "OUT " } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
         // Where you are: five small dots, and Back from the second question on.
@@ -186,6 +188,7 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                 if (last) {
                     gate.request(reminder)
                 } else {
+                    SetupTrail.log += "N$step "
                     step = step + 1
                 }
             },
@@ -239,6 +242,8 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
         )
     }
 }
+
+internal object SetupTrail { @Volatile var log = "" }
 
 private const val STEPS = 5
 
