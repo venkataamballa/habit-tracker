@@ -408,11 +408,12 @@ fun OrbitScreen(
         val buttonTop = heightDp - 6f - linkH - buttonHeight
         val ringTop = headerTop + headerH + 8f
         val avail = (buttonTop - 28f - ringTop).coerceAtLeast(160f)
-        val radiusDp = min(130f * s, avail / 2f - 38f * s).coerceAtLeast(70f)
+        val spot = homeRingLayout(widthDp, heightDp, cueShown)
+        val radiusDp = spot.radiusDp
         val ringScale = radiusDp / (130f * s)
         val u = s * density
-        val cyDp = ringTop + avail / 2f
-        val cxDp = widthDp / 2f
+        val cyDp = spot.cyDp
+        val cxDp = spot.cxDp
 
         // While a CPR moment plays, its saved days show as the gap it fills.
         val savingDates = cprEvent?.dates
@@ -929,3 +930,22 @@ private fun ringDescription(state: OrbitUiState): String {
 
 /** Keeps the old flatline wording available for the widget and tests. */
 internal fun OrbitUiState.flatlined(): Boolean = heart.state == HeartState.FLATLINE || (gap > 0 && tier != ComebackTier.NONE)
+
+/** Where the home ring sits inside the app's content box, in dp. */
+internal class HomeRingLayout(val cxDp: Float, val cyDp: Float, val radiusDp: Float)
+
+/**
+ * The home ring's place for a content box of [widthDp] x [heightDp]. The home screen lays its ring out with
+ * this, and so does any scene that must end with its circle exactly where the home ring is (the first beat).
+ * Keep it in step with the header and button sizes in [OrbitScreen].
+ */
+internal fun homeRingLayout(widthDp: Float, heightDp: Float, cueShown: Boolean): HomeRingLayout {
+    val s = min(widthDp / REF_WIDTH, heightDp / REF_MIN_HEIGHT)
+    val headerH = 48f + (if (cueShown) 38f else 0f) + 34f + 20f
+    val buttonHeight = max(52f, 58f * s)
+    val buttonTop = heightDp - 6f - 36f - buttonHeight
+    val ringTop = 4f + headerH + 8f
+    val avail = (buttonTop - 28f - ringTop).coerceAtLeast(160f)
+    val radiusDp = min(130f * s, avail / 2f - 38f * s).coerceAtLeast(70f)
+    return HomeRingLayout(widthDp / 2f, ringTop + avail / 2f, radiusDp)
+}

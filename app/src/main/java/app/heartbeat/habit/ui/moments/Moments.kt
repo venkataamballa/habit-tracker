@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +38,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import app.heartbeat.core.OrbitGeometry
 import app.heartbeat.habit.ui.ritual.Anchor
 import app.heartbeat.habit.ui.ritual.Badge
+import app.heartbeat.habit.ui.ritual.FramePin
+import app.heartbeat.habit.ui.orbit.homeRingLayout
 import app.heartbeat.habit.ui.ritual.Sketch
 import app.heartbeat.habit.ui.ritual.bump
 import app.heartbeat.habit.ui.ritual.ecg
@@ -163,6 +169,14 @@ fun FirstBeatScreen(name: String, lengthLine: String, onLog: () -> Unit, onDone:
         }
         done()
     }
+    // The scene is pinned so its circle is drawn exactly where the home ring will be: nothing moves at the hand-over.
+    val density = LocalDensity.current.density
+    var boxPos by remember { mutableStateOf(Offset.Zero) }
+    var canvasPos by remember { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxPos = it.positionInRoot() }) {
+    val widthDp = maxWidth.value
+    val heightDp = if (constraints.hasBoundedHeight) maxHeight.value else widthDp * 844f / 390f
+    val spot = homeRingLayout(widthDp, heightDp, cueShown = true)
     Column(Modifier.fillMaxSize()) {
         Text(name, color = Accent.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
         Text("Day 1", color = Accent.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -170,6 +184,7 @@ fun FirstBeatScreen(name: String, lengthLine: String, onLog: () -> Unit, onDone:
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .onGloballyPositioned { canvasPos = it.positionInRoot() }
                 .semantics { contentDescription = "Hold, then let go, to give your first beat" }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -184,7 +199,12 @@ fun FirstBeatScreen(name: String, lengthLine: String, onLog: () -> Unit, onDone:
                     }
                 },
         ) {
-            frame(ThemeState.palette, measurer, top = 110f) { firstBeat(hold, r, lengthLine) }
+            val pin = FramePin(
+                spot.cxDp * density - (canvasPos.x - boxPos.x),
+                spot.cyDp * density - (canvasPos.y - boxPos.y),
+                spot.radiusDp * density,
+            )
+            frame(ThemeState.palette, measurer, top = 110f, pin = pin) { firstBeat(hold, r, lengthLine) }
         }
         Text(
             if (landed) "" else "Not now",
@@ -193,6 +213,7 @@ fun FirstBeatScreen(name: String, lengthLine: String, onLog: () -> Unit, onDone:
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().then(if (!landed) Modifier.clickable { done() } else Modifier).padding(14.dp),
         )
+    }
     }
 }
 
