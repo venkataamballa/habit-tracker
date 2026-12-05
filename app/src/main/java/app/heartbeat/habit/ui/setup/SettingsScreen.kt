@@ -328,15 +328,15 @@ private fun TestReminderRow(habit: Habit) {
         value = "",
         order = 1,
         onClick = {
-            val app = context.applicationContext
-            val allowed = androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled() &&
-                (android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            val appCtx = context.applicationContext
+            val allowed = androidx.core.app.NotificationManagerCompat.from(appCtx).areNotificationsEnabled() &&
+                (android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(appCtx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
             if (!allowed) {
                 result = "Notifications are off for Heartbeat. Turn them on in your phone's Settings, then try again."
             } else {
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     try {
-                        app.heartbeat.habit.reminder.ReminderRun.remindIfDue(app, habit, force = true)
+                        app.heartbeat.habit.reminder.ReminderRun.remindIfDue(appCtx, habit, force = true)
                         result = "Sent. Pull down your notifications to see it."
                     } catch (e: Exception) {
                         result = "Could not send it: ${e.message ?: "unknown error"}"
