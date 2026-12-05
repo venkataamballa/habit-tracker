@@ -213,13 +213,24 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
     HeartbeatTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Accent.background, contentColor = Accent.text) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                when (val s = state) {
+                val still = remember(context) { animationsOff(context) } || DevOverrides.reducedMotion
+                // Setup hands over to the app (and back, when a habit is deleted) with a cross-fade, never a cut.
+                AnimatedContent(
+                    targetState = state,
+                    transitionSpec = {
+                        if (still || initialState is MainUiState.Loading) EnterTransition.None togetherWith ExitTransition.None
+                        else fadeIn(tween(360, delayMillis = 80)) togetherWith fadeOut(tween(240))
+                    },
+                    contentKey = { it::class },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "state",
+                ) { s ->
+                when (s) {
                     MainUiState.Loading -> Unit
                     MainUiState.FirstRun -> FirstRunScreen(onDone = viewModel::saveHabit)
                     is MainUiState.Ready -> {
                         host.home = s.home
                         BackHandler(enabled = screen != Screen.Orbit) { viewModel.back() }
-                        val still = remember(context) { animationsOff(context) } || DevOverrides.reducedMotion
                         AnimatedContent(
                             targetState = screen,
                             transitionSpec = { screenTransition(initialState, targetState, still) },
@@ -319,6 +330,7 @@ fun HeartbeatRoot(viewModel: MainViewModel) {
                             }
                         }
                     }
+                }
                 }
                 Dev.tools.Overlay(host)
             }

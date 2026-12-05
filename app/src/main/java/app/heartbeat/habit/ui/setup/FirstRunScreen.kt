@@ -29,6 +29,7 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +114,19 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(20.dp))
-            when (step) {
+            // Each question drifts in from the side it comes from, so Next and Back never cut.
+            androidx.compose.animation.AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val dir = if (targetState >= initialState) 1 else -1
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, delayMillis = 60)) +
+                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300)) { dir * it / 8 }) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                },
+                label = "step",
+            ) { shown ->
+            Column {
+            when (shown) {
                 0 -> {
                     Text("One habit.", color = Accent.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text("One beat a day.", color = Accent.accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -176,6 +189,8 @@ fun FirstRunScreen(onDone: (Habit) -> Unit) {
                         )
                     }
                 }
+            }
+            }
             }
             Spacer(Modifier.height(24.dp))
         }

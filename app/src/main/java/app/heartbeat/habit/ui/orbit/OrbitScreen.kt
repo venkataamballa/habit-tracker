@@ -846,7 +846,13 @@ fun OrbitScreen(
     }
     if (state.checkDue && phase == CheckInPhase.SETTLED) {
         AutomaticityDialog(onAnswer = actions.onAnswerCheck, onDismiss = actions.onDismissCheck)
-    } else if (state.fullHeartDue && phase == CheckInPhase.SETTLED) {
+    }
+    // The full heart fades in over home and fades away again; it never cuts.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = !state.checkDue && state.fullHeartDue && phase == CheckInPhase.SETTLED,
+        enter = androidx.compose.animation.fadeIn(tween(420)),
+        exit = androidx.compose.animation.fadeOut(tween(300)),
+    ) {
         app.heartbeat.habit.ui.moments.FullHeartScreen(
             strip = state.heartStrip,
             days = state.dayNumber,
