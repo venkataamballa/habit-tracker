@@ -34,6 +34,14 @@ data class PrefsState(
     val ritualsOn: Boolean = true,
     /** Widgets show the habit's name and cue; off hides them from people who can see the home screen. */
     val widgetName: Boolean = true,
+    /** The habit picture is set as the phone's wallpaper and kept up to date. */
+    val wallpaperOn: Boolean = false,
+    /** WallpaperStyle key. */
+    val wallpaperStyle: String = "grid",
+    /** "lock", "home" or "both". */
+    val wallpaperWhere: String = "lock",
+    /** Print the habit name on the wallpaper (off by default: anyone can see a lock screen). */
+    val wallpaperName: Boolean = false,
     val tapInsteadOfHold: Boolean = false,
     /** Hour a new day starts, 0..4 ("Day ends at"). */
     val dayEndsHour: Int = AppClock.DEFAULT_DAY_ENDS_HOUR,
@@ -117,6 +125,10 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
         val RITUALS_ON = booleanPreferencesKey("rituals_on")
         val WIDGET_NAME = booleanPreferencesKey("widget_name")
         val TAP_INSTEAD = booleanPreferencesKey("tap_instead_of_hold")
+        val WALL_ON = booleanPreferencesKey("wallpaper_on")
+        val WALL_STYLE = stringPreferencesKey("wallpaper_style")
+        val WALL_WHERE = stringPreferencesKey("wallpaper_where")
+        val WALL_NAME = booleanPreferencesKey("wallpaper_name")
         val DAY_ENDS = androidx.datastore.preferences.core.intPreferencesKey("day_ends_hour")
         val CPR_MOMENT = stringPreferencesKey("cpr_moment")
         /** Version 1 kept bare epoch days here; v2 stores "epoch:moment" in REVIVED2. */
@@ -149,6 +161,10 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
                 ritualsOn = p[RITUALS_ON] ?: true,
                 widgetName = p[WIDGET_NAME] ?: true,
                 tapInsteadOfHold = p[TAP_INSTEAD] ?: false,
+                wallpaperOn = p[WALL_ON] ?: false,
+                wallpaperStyle = p[WALL_STYLE] ?: "grid",
+                wallpaperWhere = p[WALL_WHERE] ?: "lock",
+                wallpaperName = p[WALL_NAME] ?: false,
                 dayEndsHour = (p[DAY_ENDS] ?: AppClock.DEFAULT_DAY_ENDS_HOUR).coerceIn(0, 4).also { AppClock.dayEndsHour = it },
                 cprMoment = p[CPR_MOMENT],
                 revived = revived,
@@ -170,6 +186,10 @@ class DataStoreHeartbeatPrefs(context: Context, dev: Boolean = false) : Heartbea
             p[RITUALS_ON] = s.ritualsOn
             p[WIDGET_NAME] = s.widgetName
             p[TAP_INSTEAD] = s.tapInsteadOfHold
+            p[WALL_ON] = s.wallpaperOn
+            p[WALL_STYLE] = s.wallpaperStyle
+            p[WALL_WHERE] = s.wallpaperWhere
+            p[WALL_NAME] = s.wallpaperName
             p[DAY_ENDS] = s.dayEndsHour
             if (s.cprMoment == null) p.remove(CPR_MOMENT) else p[CPR_MOMENT] = s.cprMoment
             p.remove(REVIVED_V1)

@@ -31,6 +31,7 @@ class HeartbeatApp : Application() {
         // Developer C: widget refresh + reminder-notification cleanup on every data change.
         WidgetUpdates.install()
         ReminderNotifications.install(this)
+        app.heartbeat.habit.wallpaper.HabitWallpaper.install(this)
         // Re-arm the daily reminder if WorkManager lost it (backup restore, failed run). KEEP = no-op otherwise.
         appScope.launch {
             try {

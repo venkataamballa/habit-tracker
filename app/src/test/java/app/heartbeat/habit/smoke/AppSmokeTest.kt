@@ -160,6 +160,38 @@ class AppSmokeTest {
         }
     }
 
+    /** Every wallpaper design draws for short, usual, long and endless lengths, on the lock and the home screen. */
+    @Test fun wallpaperArt() {
+        val dir = File("build/screens").apply { mkdirs() }
+        val pattern = "GRGGGGGGGRGGGGRGR"
+        fun scene(n: Int, done: Int, name: String = "") = app.heartbeat.habit.wallpaper.WallpaperScene(
+            days = List(n) { i ->
+                when {
+                    i < done -> if (pattern[i % pattern.length] == 'R') app.heartbeat.core.DayKind.SKIPPED else app.heartbeat.core.DayKind.BEAT
+                    i == done -> app.heartbeat.core.DayKind.PENDING
+                    else -> null
+                }
+            },
+            today = done,
+            name = name,
+        )
+        app.heartbeat.habit.wallpaper.WallpaperStyle.entries.forEach { style ->
+            listOf(7 to 3, 21 to 6, 66 to 17, 90 to 23, 365 to 94).forEach { (n, done) ->
+                listOf(false, true).forEach { home ->
+                    val pal = if (n == 90) Palettes.NeonGreen else Palettes.Amber
+                    val art = app.heartbeat.habit.wallpaper.WallpaperRenderer.render(style, scene(n, done, if (n == 21) "Read 10 pages" else ""), 540, 1212, pal, home)
+                    org.junit.Assert.assertTrue(art.width == 540 && art.height == 1212)
+                    File(dir, "wallpaper-${style.key}-$n-${if (home) "home" else "lock"}.png").outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+        }
+        // A finished habit and a one-day habit must not crash either.
+        app.heartbeat.habit.wallpaper.WallpaperStyle.entries.forEach { style ->
+            app.heartbeat.habit.wallpaper.WallpaperRenderer.render(style, app.heartbeat.habit.wallpaper.WallpaperScene(List(7) { app.heartbeat.core.DayKind.BEAT }, -1), 320, 700, Palettes.Amber, false)
+            app.heartbeat.habit.wallpaper.WallpaperRenderer.render(style, app.heartbeat.habit.wallpaper.WallpaperScene(listOf(app.heartbeat.core.DayKind.PENDING), 0), 320, 700, Palettes.Amber, true)
+        }
+    }
+
     // ---- helpers ----
 
     /**

@@ -144,6 +144,7 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
                 BeatStrength(initial = home.prefs.beatScale, onChange = actions.onBeatScaleChange)
                 Spacer(Modifier.height(4.dp))
                 AddWidgetRow(showName = home.prefs.widgetName)
+                WallpaperRow(home.prefs)
             }
 
             Spacer(Modifier.height(20.dp))
@@ -152,7 +153,7 @@ fun SettingsScreen(home: HomeState, actions: SettingsActions) {
                     label = "Revivals",
                     value = if (home.prefs.ritualsOn) "On" else "Off",
                     onClick = actions.onOpenComeback,
-                    order = 6,
+                    order = 7,
                 )
                 Caption("Revivals, CPR moment, tap instead of hold, paused days.", Modifier.padding(start = 4.dp, bottom = 10.dp))
             }
@@ -340,6 +341,47 @@ private fun AddWidgetRow(showName: Boolean) {
             onPick = { style ->
                 choosing = false
                 if (!WidgetPinning.requestPin(context, style)) showManual = true
+            },
+            onDismiss = { choosing = false },
+        )
+    }
+}
+
+/** "Wallpaper and lock screen": the habit's whole length as the phone's wallpaper, in one of four designs. */
+@Composable
+private fun WallpaperRow(prefs: app.heartbeat.habit.data.PrefsState) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    SettingRow(
+        label = "Wallpaper and lock screen",
+        value = if (prefs.wallpaperOn) app.heartbeat.habit.wallpaper.WallpaperStyle.ofKey(prefs.wallpaperStyle).title else "4 designs",
+        onClick = { choosing = true },
+        order = 6,
+    )
+    Caption(
+        note ?: if (prefs.wallpaperOn) "Redraws itself when you log and when the day ends." else "A picture of every day of your habit, kept up to date for you.",
+        Modifier.padding(start = 4.dp, bottom = 10.dp),
+    )
+    if (choosing) {
+        app.heartbeat.habit.ui.common.WallpaperChooser(
+            prefs = prefs,
+            onSet = { style, where, showName ->
+                choosing = false
+                val appCtx = context.applicationContext
+                scope.launch {
+                    val ok = app.heartbeat.habit.wallpaper.HabitWallpaper.turnOn(appCtx, style, where, showName)
+                    note = if (ok) "Set. Lock your phone to see it." else "This phone did not let Heartbeat set the wallpaper."
+                }
+            },
+            onTurnOff = {
+                choosing = false
+                val appCtx = context.applicationContext
+                scope.launch {
+                    app.heartbeat.habit.wallpaper.HabitWallpaper.turnOff(appCtx)
+                    note = "Turned off."
+                }
             },
             onDismiss = { choosing = false },
         )
