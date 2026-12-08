@@ -28,7 +28,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,13 +66,13 @@ internal fun WallpaperChooser(
     val style = WallpaperStyle.ofKey(styleKey)
     val where = WallpaperWhere.ofKey(whereKey)
     val canSet = HabitWallpaper.supported(context)
-    val pictures by produceState(initialValue = emptyMap<WallpaperStyle, Bitmap>(), whereKey, showName) {
-        val drawn = try {
+    var pictures by remember { mutableStateOf(emptyMap<WallpaperStyle, Bitmap>()) }
+    LaunchedEffect(whereKey, showName) {
+        pictures = try {
             HabitWallpaper.previews(context, (132 * density).toInt(), WallpaperWhere.ofKey(whereKey), showName)
         } catch (e: Exception) {
             emptyMap()
         }
-        value = drawn
     }
     AlertDialog(
         onDismissRequest = onDismiss,
