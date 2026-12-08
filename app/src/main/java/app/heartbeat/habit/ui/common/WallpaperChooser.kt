@@ -66,11 +66,12 @@ internal fun WallpaperChooser(
     val where = WallpaperWhere.ofKey(whereKey)
     val canSet = HabitWallpaper.supported(context)
     val pictures by produceState(initialValue = emptyMap<WallpaperStyle, Bitmap>(), whereKey, showName) {
-        value = try {
+        val drawn = try {
             HabitWallpaper.previews(context, (132 * density).toInt(), WallpaperWhere.ofKey(whereKey), showName)
         } catch (e: Exception) {
             emptyMap()
         }
+        value = drawn
     }
     AlertDialog(
         onDismissRequest = onDismiss,
