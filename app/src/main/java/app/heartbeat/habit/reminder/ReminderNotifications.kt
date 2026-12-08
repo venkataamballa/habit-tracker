@@ -1,5 +1,6 @@
 package app.heartbeat.habit.reminder
 
+import app.heartbeat.habit.data.AppClock
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -52,7 +53,7 @@ object ReminderNotifications {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
     @SuppressLint("MissingPermission") // checked just below
-    fun show(context: Context, habitName: String) {
+    fun show(context: Context, habitName: String, title: String = "Today's beat is waiting", text: String = habitName) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -73,8 +74,8 @@ object ReminderNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_heartbeat)
             .setColor(Accent.accent.toArgb())
-            .setContentTitle("Today's beat is waiting")
-            .setContentText(habitName)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(open)
             .addAction(R.drawable.ic_stat_heartbeat, "Log it", log)
             .setAutoCancel(true)
@@ -108,7 +109,8 @@ object ReminderNotifications {
         ServiceLocator.listeners += DataChangeListener { ctx ->
             scope.launch {
                 try {
-                    if (ServiceLocator.repository(ctx).isLogged(LocalDate.now())) cancel(ctx)
+                    ServiceLocator.prefs(ctx).current() // loads "Day ends at" before asking what today is
+                    if (ServiceLocator.repository(ctx).isLogged(AppClock.today())) cancel(ctx)
                 } catch (e: Exception) {
                     Log.w(TAG, "Reminder check failed", e)
                 }

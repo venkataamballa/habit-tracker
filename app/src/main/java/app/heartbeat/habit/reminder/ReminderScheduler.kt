@@ -22,8 +22,10 @@ object ReminderScheduler {
         if (time == null) {
             wm.cancelUniqueWork(WORK_NAME)
             ReminderNotifications.cancel(context.applicationContext) // also clear one that is showing
+            ReminderAlarm.cancel(context)
             return
         }
+        ReminderAlarm.set(context, time)
         enqueue(wm, ReminderMath.delayMillis(ZonedDateTime.now(), time), ExistingWorkPolicy.REPLACE)
     }
 
@@ -35,6 +37,7 @@ object ReminderScheduler {
     fun ensureScheduled(context: Context, time: LocalTime) {
         val wm = WorkManager.getInstance(context.applicationContext)
         enqueue(wm, ReminderMath.delayMillis(ZonedDateTime.now(), time), ExistingWorkPolicy.KEEP)
+        ReminderAlarm.set(context, time)
     }
 
     /**
@@ -44,6 +47,7 @@ object ReminderScheduler {
     internal fun scheduleNextDay(context: Context, time: LocalTime) {
         val wm = WorkManager.getInstance(context.applicationContext)
         enqueue(wm, ReminderMath.delayAfterFiring(ZonedDateTime.now(), time), ExistingWorkPolicy.APPEND_OR_REPLACE)
+        ReminderAlarm.set(context, time, afterFiring = true)
     }
 
     private fun enqueue(wm: WorkManager, delayMillis: Long, policy: ExistingWorkPolicy) {

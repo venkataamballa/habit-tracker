@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated picture of the widget for the add-widget sheet and the chooser in Settings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <path android:fillColor="#0F1218" android:pathData="M26,0h148a26,26 0 0 1 26,26v148a26,26 0 0 1 -26,26h-148a26,26 0 0 1 -26,-26v-148a26,26 0 0 1 26,-26z" />
+    <path android:strokeColor="#262C3A" android:strokeWidth="9" android:pathData="M26.0,100.0a74,74 0 1 0 148,0a74,74 0 1 0 -148,0z" />
+    <path android:strokeColor="#FFB547" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M96.1,173.9A74,74 0 0 1 30.9,126.5" />
+    <path android:strokeColor="#FFB547" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M26.1,103.9A74,74 0 0 1 96.1,26.1" />
+    <path android:strokeColor="#FFB547" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M133.6,34.1A74,74 0 0 1 173.1,88.4" />
+    <path android:fillColor="#8DB4E8" android:pathData="M25.2,115.4a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0z" />
+    <path android:fillColor="#8DB4E8" android:pathData="M105.3,26.4a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0z" />
+    <path android:fillColor="#8DB4E8" android:pathData="M120.5,29.6a2.4,2.4 0 1 0 4.8,0a2.4,2.4 0 1 0 -4.8,0z" />
+    <path android:fillColor="#FFB547" android:fillAlpha="0.24" android:pathData="M163.0,100.0a11,11 0 1 0 22,0a11,11 0 1 0 -22,0z" />
+    <path android:fillColor="#0F1218" android:strokeColor="#FFE7B3" android:strokeWidth="2.4" android:pathData="M168.0,100.0a6,6 0 1 0 12,0a6,6 0 1 0 -12,0z" />
+    <path android:strokeColor="#8189A0" android:strokeWidth="5" android:strokeLineCap="round" android:strokeAlpha="0.9" android:pathData="M78,74h44" />
+    <path android:strokeColor="#F4F1E8" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M78.0,92.6L84.0,86.0L84.0,116.0" />
+    <path android:strokeColor="#F4F1E8" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M108.9,94.2a8.2,8.2 0 1 0 -16.5,0a8.2,8.2 0 1 0 16.5,0L108.9,107.8a8.2,8.2 0 0 1 -16.5,0" />
+    <path android:strokeColor="#FFE7B3" android:strokeWidth="5" android:strokeLineCap="round" android:strokeAlpha="0.9" android:pathData="M82,132h36" />
+</vector>

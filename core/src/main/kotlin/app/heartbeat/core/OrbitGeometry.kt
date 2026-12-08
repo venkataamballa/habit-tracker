@@ -214,7 +214,7 @@ data class RestingPulse(
  * @param ring the most recent days, oldest first (at most [slots] are used, the newest ones).
  * @param radius ring radius in px; [amplitude] the full spike height in px.
  * @param beatScale how pronounced the spikes are (Settings), clamped to [MIN_BEAT_SCALE]..1. Spikes are
- *   [amplitude] x [beatScale] x [Day.height], never below [MIN_SPIKE] x [amplitude] so they stay visible.
+ *   [amplitude] x [beatScale] x [visualHeight] of [Day.height], never below [MIN_SPIKE] x [amplitude].
  *   Below ~0.75 the small P/T wiggles fade out (to nothing at 0.25), so a low setting reads as clean,
  *   deliberate spikes instead of noise. Hit-testing and marker gaps keep using the full [amplitude].
  * @param maxArcStep longest flat-arc step in radians (arcs are sampled as short lines).
@@ -240,9 +240,16 @@ class OrbitGeometry(
     /** Scale of the small wiggles around a spike (|v| < 0.5): 1 at beatScale >= 0.75, 0 at 0.25. */
     private val wiggle: Float = ((this.beatScale - MIN_BEAT_SCALE) / 0.5f).coerceIn(0f, 1f)
 
-    /** Spike height in px for a beat of relative [height] (0 for no beat). */
+    /**
+     * On rings with fewer than [NARROW_BELOW] slots a beat keeps its normal width, centred in its slot
+     * (otherwise one beat of a 7-day ring would span a seventh of the circle).
+     */
+    // Declared before init so it is set when the lines are built.
+    private val beatWidth: Double = if (slots < NARROW_BELOW) slots.toDouble() / NARROW_BELOW else 1.0
+
+    /** Spike height in px for a beat of relative [height] (0 for no beat); see [visualHeight]. */
     fun spikeFor(height: Float): Float =
-        if (height <= 0f) 0f else max(spikeAmplitude * height, amplitude * MIN_SPIKE)
+        if (height <= 0f) 0f else max(spikeAmplitude * visualHeight(height), amplitude * MIN_SPIKE)
 
     /** Angle of one slot in radians. */
     val slotAngle: Double = 2.0 * PI / slots
@@ -259,10 +266,29 @@ class OrbitGeometry(
     /** Every done day before today, with its own line. */
     val beats: List<BeatShape>
 
+    /**
+     * Days saved with a CPR ([DayKind.REVIVED]): a small beat (part of [history], so the line is continuous)
+     * that is drawn in the CPR colour. Not done days, so not in [beats].
+     */
+    val revived: List<BeatShape>
+
+    /** Where the tiny "+" shock mark of each revived day goes: just beyond its peak. */
+    val shockMarks: List<RingMark>
+
+    /**
+     * When today is waiting and yesterday was skipped (the heart has flatlined): a flat line on the ring from
+     * the start of yesterday's skipped arc into today's slot (up to where today's dotted gap starts).
+     * Null otherwise.
+     */
+    val flatlineLead: Polyline?
+
     /** Done days in the ECHO tier (100+), drawn with the echo shape. Subset of [beats]. */
     val echoBeats: List<BeatShape>
 
     val skipped: List<SkippedArc>
+
+    /** Paused days: a short, quiet arc (not ice blue: a pause is not a miss). */
+    val paused: List<SkippedArc>
 
     /** Null only when the ring is empty. */
     val today: TodayShape?
@@ -300,6 +326,7 @@ class OrbitGeometry(
             pts += start.x; pts += start.y
         }
         val beatIdx = ArrayList<IntArray>() // slot, startIndex, endIndex
+        val revivedIdx = ArrayList<IntArray>() // slot, startIndex, endIndex
         val gapIdx = ArrayList<IntArray>() // startIndex, endIndex of hidden parts
         for (k in 0 until histCount) {
             val day = days[k]
@@ -307,6 +334,10 @@ class OrbitGeometry(
             if (day.kind == DayKind.BEAT) {
                 appendBeat(pts, k.toDouble(), spikeFor(day.height), keypoints(day.tier))
                 beatIdx += intArrayOf(k, startIndex, pts.size / 2 - 1)
+            } else if (day.kind == DayKind.REVIVED) {
+                // A small beat; the history line runs straight through it (not erased).
+                appendBeat(pts, k.toDouble(), spikeFor(revivedHeight(day)), BEAT_K)
+                revivedIdx += intArrayOf(k, startIndex, pts.size / 2 - 1)
             } else {
                 // Flat through the whole slot; the middle part is hidden (prototype "erase": 0.02..0.98).
                 appendArc(pts, k.toDouble(), 0.0, ERASE_FROM)
@@ -350,8 +381,30 @@ class OrbitGeometry(
         }
         echoBeats = beats.filter { it.day.tier == Tier.ECHO }
 
+        // ---- revived days (CPR) ----
+        revived = revivedIdx.map { (k, si, ei) ->
+            val day = days[k]
+            BeatShape(
+                slot = k,
+                day = day,
+                line = Polyline(pts.subList(2 * si, 2 * ei + 2).toFloatArray()),
+                peak = peakOf(k.toDouble(), spikeFor(revivedHeight(day)), BEAT_K),
+                startFraction = history.fractionAt(si),
+                endFraction = history.fractionAt(ei),
+            )
+        }
+        shockMarks = revived.map { RingMark(it.slot, it.day, markerAt(it.slot, revivedHeight(it.day), null)) }
+
         // ---- skipped arcs ----
         skipped = (0 until histCount).filter { days[it].kind == DayKind.SKIPPED }.map { k ->
+            val p = ArrayList<Float>()
+            val s = point((k + MISS_FROM) * slotAngle, radius)
+            p += s.x; p += s.y
+            appendArc(p, k.toDouble(), MISS_FROM, MISS_TO)
+            SkippedArc(k, days[k], Polyline(p.toFloatArray()), point((k + 0.5) * slotAngle, radius))
+        }
+
+        paused = (0 until histCount).filter { days[it].kind == DayKind.PAUSED }.map { k ->
             val p = ArrayList<Float>()
             val s = point((k + MISS_FROM) * slotAngle, radius)
             p += s.x; p += s.y
@@ -380,6 +433,17 @@ class OrbitGeometry(
         }
         milestones = marks
         fixedDots = dots
+
+        // ---- flatline lead-in ----
+        flatlineLead = if (n >= 2 && today != null && !today.logged && days[n - 2].kind == DayKind.SKIPPED) {
+            val fl = ArrayList<Float>()
+            val fs = point((n - 2 + MISS_FROM) * slotAngle, radius)
+            fl += fs.x; fl += fs.y
+            appendArc(fl, 0.0, n - 2 + MISS_FROM, n - 1 + 0.1)
+            Polyline(fl.toFloatArray())
+        } else {
+            null
+        }
 
         // ---- upcoming days and the resting pulse ----
         if (n in 1 until slots) {
@@ -416,7 +480,10 @@ class OrbitGeometry(
         val pos = if (logged) {
             day.streakPosition
         } else {
-            val prev = days.getOrNull(k - 1)
+            // Revived days bridge the streak without adding to it: look past them to the last beat or miss.
+            var j = k - 1
+            while (j >= 0 && days[j].kind == DayKind.REVIVED) j--
+            val prev = days.getOrNull(j)
             (if (prev != null && prev.kind == DayKind.BEAT) prev.streakPosition else 0) + 1
         }
         val height = if (logged) day.height else Heartbeat.beatHeight(pos)
@@ -512,16 +579,21 @@ class OrbitGeometry(
         return min(t / slotAngle, slots - 1e-6)
     }
 
+    private fun revivedHeight(day: Day): Float = if (day.height > 0f) day.height else Heartbeat.REVIVED_HEIGHT
+
     private fun markerAt(slot: Int, height: Float, tier: Tier?): Pt {
         val kp = keypoints(tier)
-        val peakF = kp.maxByOrNull { it.second }!!.first
+        val peakF = narrow(kp.maxByOrNull { it.second }!!.first).toFloat()
         return point((slot + peakF) * slotAngle, radius + spikeFor(height) + amplitude * MARKER_GAP)
     }
 
     private fun peakOf(k: Double, a: Float, kp: List<Pair<Float, Float>>): Pt {
         val (f, v) = kp.maxByOrNull { it.second }!!
-        return point((k + f) * slotAngle, radius + v * a)
+        return point((k + narrow(f)) * slotAngle, radius + v * a)
     }
+
+
+    private fun narrow(f: Float): Double = 0.5 + (f - 0.5) * beatWidth
 
     /** Flat arc on the ring within slot [k], from fraction [f0] to [f1] (start point not added). */
     private fun appendArc(out: MutableList<Float>, k: Double, f0: Double, f1: Double) {
@@ -538,16 +610,17 @@ class OrbitGeometry(
     private fun appendBeat(out: MutableList<Float>, k: Double, a: Float, kp: List<Pair<Float, Float>>) {
         var pf = 0.0
         var pv = 0f
-        for ((f, v) in kp) {
+        for ((f0, v) in kp) {
+            val f = if (f0 >= 1f) 1.0 else narrow(f0)
             if (pv == 0f && v == 0f) {
-                appendArc(out, k, pf, f.toDouble())
+                appendArc(out, k, pf, f)
             } else {
                 // Spikes (|v| >= 0.5) use the full beat height; the small wiggles fade with a low beatScale.
                 val h = if (abs(v) >= 0.5f) v * a else v * a * wiggle
                 val p = point((k + f) * slotAngle, radius + h)
                 out += p.x; out += p.y
             }
-            pf = f.toDouble()
+            pf = f
             pv = v
         }
     }
@@ -576,6 +649,19 @@ class OrbitGeometry(
 
         /** Lowest beatScale; see the class doc. */
         const val MIN_BEAT_SCALE = 0.25f
+
+        /** Rings with fewer slots than this draw each beat at normal width in the middle of its slot. */
+        const val NARROW_BELOW = 12
+
+        /**
+         * Day.height (0.35..1 over a streak's first 7 beats) is drawn compressed into [VISUAL_FLOOR]..1, so the
+         * first beat of a streak is clearly a heartbeat while the growth stays visible.
+         */
+        const val VISUAL_FLOOR = 0.45f
+
+        /** Drawn fraction of the full spike for a beat of relative [height] (0 stays 0). */
+        fun visualHeight(height: Float): Float =
+            if (height <= 0f) 0f else VISUAL_FLOOR + (1f - VISUAL_FLOOR) * height.coerceAtMost(1f)
 
         /** Smallest spike as a fraction of the full amplitude, whatever the beatScale. */
         const val MIN_SPIKE = 0.1f

@@ -44,7 +44,7 @@ import app.heartbeat.habit.ui.theme.Accent
 
 /**
  * The pill button at the bottom. Idle: accent with a lub-dub glow. After logging: surface with an
- * accent label and a dim outline; "Beat logged · undo" once the check-in has settled.
+ * accent label and a dim outline; "Beat logged" once the check-in has settled.
  *
  * @param timeline seconds into the check-in (read only while drawing).
  * @param clock seconds since the phase started (idle glow loop).
@@ -60,6 +60,7 @@ internal fun CheckInButton(
     height: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    idleLabel: String = "Log today’s beat",
 ) {
     val logged = phase != CheckInPhase.IDLE
     val background by animateColorAsState(
@@ -79,9 +80,9 @@ internal fun CheckInButton(
     )
     val shape = RoundedCornerShape(percent = 50)
     val label = when (phase) {
-        CheckInPhase.IDLE -> "Log today’s beat"
+        CheckInPhase.IDLE -> idleLabel
         CheckInPhase.RUNNING -> "Beat logged"
-        CheckInPhase.SETTLED -> "Beat logged · undo"
+        CheckInPhase.SETTLED -> "Done for today"
     }
 
     Box(
@@ -225,7 +226,7 @@ internal fun BeatCount(
             }
         }
         Text(
-            text = "beats logged",
+            text = "beats",
             color = Accent.text,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
@@ -235,6 +236,8 @@ internal fun BeatCount(
             text = status,
             color = statusTint,
             fontSize = 13.sp,
+            lineHeight = 17.sp,
+            maxLines = 2,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 3.dp),
         )

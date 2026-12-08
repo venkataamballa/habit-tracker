@@ -16,6 +16,8 @@ data class JourneySnapshot(
     /** The most recent [Heartbeat.RING_DAYS] days, oldest first. */
     val ring: List<Day>,
     val stats: Stats,
+    /** Heart state and CPR bank (see [HeartRules]). */
+    val heart: HeartStatus = HeartRules.status(days),
 )
 
 object Journey {
@@ -24,13 +26,15 @@ object Journey {
         logs: Collection<BeatLog>,
         today: LocalDate,
         journeyLength: Int = StatsCalculator.JOURNEY_DAYS,
+        revived: Set<LocalDate> = emptySet(),
     ): JourneySnapshot {
-        val days = Heartbeat.days(start, logs, today)
+        val days = Heartbeat.days(start, logs, today, revived)
         return JourneySnapshot(
             today = today,
             days = days,
             ring = Heartbeat.ring(days),
             stats = StatsCalculator.compute(days, journeyLength),
+            heart = HeartRules.status(days),
         )
     }
 

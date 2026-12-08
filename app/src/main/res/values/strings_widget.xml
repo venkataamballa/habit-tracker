@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_label">Heartbeat</string>
-    <string name="widget_description">Your last 30 days as a heartbeat. Tap to log today\'s beat.</string>
+    <string name="widget_label">Heartbeat · Arc</string>
+    <string name="widget_description">Your task and your last 30 days as one clean ring. Tap to log today\'s beat.</string>
+    <string name="widget_big_label">Heartbeat · Bars</string>
+    <string name="widget_big_description">Your task, your count and this week as seven bars. Tap to log today\'s beat.</string>
+    <string name="widget_thread_label">Heartbeat · Thread</string>
+    <string name="widget_thread_description">Your task, your count and this week as dots joined by a line. Tap to log today\'s beat.</string>
     <string name="widget_preview_count" translatable="false">19</string>
+    <string name="widget_preview_beats">beats · Steady</string>
     <string name="widget_preview_status">Tap to log</string>
 </resources>
